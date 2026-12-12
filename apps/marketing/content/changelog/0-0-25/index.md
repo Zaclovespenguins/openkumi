@@ -187,7 +187,7 @@ An answer comes at the first pause. A task done after you've moved on comes as a
 
 :::before[The iPhone app comes through TestFlight, and a summary is written every morning]
 - **On the iPhone**, this version changes the app itself, to read Today aloud, so it comes as a new build in TestFlight's public beta once Apple's beta review passes it, instead of an update over the air. Until you install it, the app you have keeps working with 0.0.25 on your computer, without Today and without the superpower cards: when a bot offers one, tap its card on the computer, or switch the superpower on from its page.
-- **Once you've updated**, your main assistant writes Today's summary every morning at 7, with its AI provider. If you update after 7, it writes the first one right away, as soon as there is a request or a reply from the past day to sum up. To change the time or stop it, open **Today**, then **Customize briefing**, and choose **No schedule**.
+- **Once you've updated**, your main assistant writes Today's summary every morning at 7, with its AI provider. If you update after 7, the first one is written right away, when there is a request or a reply from the past day to sum up. To change the time or stop it, open **Today**, then **Customize briefing**, and choose **No schedule**.
 :::
 
 ## Also in this release
