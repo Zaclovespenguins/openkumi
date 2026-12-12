@@ -1003,7 +1003,8 @@ export type ItemData =
   /** `proactive`: the bot wrote it unasked (see ProactiveMark). Missing from older servers, and an app from before them shows it as any reply. */
   | { type: 'message'; role: 'assistant'; text: string; stopped?: true; proactive?: ProactiveMark }
   | { type: 'reasoning'; summary: string; encrypted?: string | null; model?: string }
-  | { type: 'function_call'; name: string; arguments: string; call_id: string }
+  /** call_id pairs a call with its result and card. A provider's own id is only for replaying the conversation to it. */
+  | { type: 'function_call'; name: string; arguments: string; call_id: string; providerCallId?: string }
   | { type: 'function_call_output'; call_id: string; output: string }
   | { type: 'web_search_call'; action: unknown; status?: string }
   | { type: 'notice'; level: 'info' | 'error'; text: string }

@@ -36,7 +36,7 @@ interface Offer {
 
 /**
  * The cards waiting for their owner, each by its conversation and the call that offered it: the card
- * answers to that call. A model names its calls itself, and some name them alike in every conversation.
+ * answers to that call. The call id here is OpenKumi's own.
  */
 const offers = new Map<string, Offer>()
 const keyOf = (threadId: string, callId: string) => `${threadId}\n${callId}`
@@ -49,6 +49,8 @@ export function offer(callId: string, wanted: Omit<Offer, 'settle'>, signal: Abo
   signal.throwIfAborted()
   listen()
   const key = keyOf(wanted.threadId, callId)
+  // Replacing a pending offer would leave the first one unreachable, even by Stop or its timer.
+  if (offers.has(key)) throw new Error('A superpower offer is already waiting for this tool call.')
   return new Promise<OfferOutcome>((done) => {
     const settle = (outcome: OfferOutcome) => {
       if (offers.get(key)?.settle !== settle) return

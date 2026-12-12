@@ -25,6 +25,10 @@ const PICTURED = 4
 
 function toMessages(instructions: string, items: ItemData[], show?: ModelRequest['show']) {
   const messages: any[] = [{ role: 'system', content: instructions }]
+  // Replay the provider's id when possible. If it was reused, give both halves of
+  // the later pair OpenKumi's id so the model can still tell the results apart.
+  const usedIds = new Set<string>()
+  const replayIds = new Map<string, string>()
   const pictured = new Set(items.filter((it) => it.type === 'message' && it.role === 'user' && it.attachments?.length).slice(-PICTURED))
   for (const it of items) {
     if (it.type === 'message' && it.role === 'user') {
@@ -35,7 +39,10 @@ function toMessages(instructions: string, items: ItemData[], show?: ModelRequest
     } else if (it.type === 'message') {
       messages.push({ role: it.role, content: it.text })
     } else if (it.type === 'function_call') {
-      const call = { id: it.call_id, type: 'function', function: { name: it.name, arguments: it.arguments } }
+      const id = it.providerCallId && !usedIds.has(it.providerCallId) ? it.providerCallId : it.call_id
+      usedIds.add(id)
+      replayIds.set(it.call_id, id)
+      const call = { id, type: 'function', function: { name: it.name, arguments: it.arguments } }
       const last = messages.at(-1)
       // Attach to the assistant message that introduced it, unless tool results already followed.
       if (last?.role === 'assistant' && !last.closed) (last.tool_calls ??= []).push(call)
@@ -43,7 +50,7 @@ function toMessages(instructions: string, items: ItemData[], show?: ModelRequest
     } else if (it.type === 'function_call_output') {
       const last = messages.at(-1)
       if (last?.role === 'assistant') last.closed = true
-      messages.push({ role: 'tool', tool_call_id: it.call_id, content: it.output })
+      messages.push({ role: 'tool', tool_call_id: replayIds.get(it.call_id) ?? it.call_id, content: it.output })
     }
   }
   return messages.map(({ closed, ...m }) => m)
@@ -116,7 +123,7 @@ export async function* chat(c: Config, req: ModelRequest): AsyncGenerator<ModelE
       }
       for (const tc of delta.tool_calls ?? []) {
         const call = (calls[tc.index ?? 0] ??= { id: '', name: '', arguments: '' })
-        if (tc.id) call.id = tc.id
+        if (typeof tc.id === 'string' && tc.id) call.id = tc.id
         if (tc.function?.name) call.name += tc.function.name
         if (tc.function?.arguments) call.arguments += tc.function.arguments
       }
@@ -130,7 +137,10 @@ export async function* chat(c: Config, req: ModelRequest): AsyncGenerator<ModelE
           type: 'function_call',
           name: call.name,
           arguments: call.arguments || '{}',
-          call_id: call.id || `call_${crypto.randomBytes(8).toString('hex')}`,
+          // A model can reuse an id across turns, conversations, or even parallel
+          // calls. Give each invocation its own id before it reaches any tool or app.
+          call_id: `call_${crypto.randomBytes(9).toString('base64url')}`,
+          ...(call.id && { providerCallId: call.id }),
         },
       }
     }
