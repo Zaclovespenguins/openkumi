@@ -698,7 +698,7 @@ export function changeItem(id: number, data: ItemData): Item | undefined {
 }
 
 /** What says what an item is, or ties it to another: never rewritten, whatever is taken out of the rest. */
-const FIXED = new Set(['type', 'role', 'source', 'call_id', 'name', 'key', 'answers', 'level', 'status', 'via'])
+const FIXED = new Set(['type', 'role', 'source', 'call_id', 'providerCallId', 'name', 'key', 'answers', 'level', 'status', 'via'])
 
 /**
  * Every text in something kept as JSON, put through `take`; what it is made of (its keys, its

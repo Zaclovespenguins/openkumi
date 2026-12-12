@@ -427,6 +427,8 @@ async function tidy() {
     [String(SAM.port), '4319'],
     [os.userInfo().username, 'alex'],
     [os.hostname().replace(/\.local$/, ''), 'alexs-mac-mini'],
+    // The time zone the briefing's time is in (Today › Customize briefing): Alex's, not this computer's.
+    ...[Intl.DateTimeFormat().resolvedOptions().timeZone].filter((zone) => zone?.includes('/')).map((zone) => [zone, 'Europe/Berlin']),
   ]
   await win.evaluate((pairs) => {
     const swap = (text) => {
@@ -537,6 +539,19 @@ const SCENES = [
     await shoot('new-bot', { el: '.dialog', pad: 24 })
     await win.keyboard.press('Escape')
   }],
+  // Templates in the sidebar: every template and starter pack, then one of them opened.
+  [['templates', 'template-preview'], async () => {
+    await closeAll()
+    await go('/')
+    await sized(SIZE.width, 1040, async () => {
+      await click(win.locator('.sidebar .starter-open'))
+      await shoot('templates', { el: '.dialog', pad: 24 })
+      await click(win.locator('.dialog .starter-card', { hasText: 'Everyday life' }))
+      await win.locator('.dialog .starter-tags').first().waitFor()
+      await shoot('template-preview', { el: '.dialog', pad: 24 })
+    })
+    await closeAll()
+  }],
   [['palette-empty', 'palette'], async () => {
     await open(bots.kumi)
     await win.keyboard.press('Meta+k')
@@ -632,6 +647,25 @@ const SCENES = [
       const clip = { x: top.x - 14, y: top.y - 14, width: top.width + 28, height: end.y + end.height - top.y + 2 }
       await shoot('automation-report', { settle: () => atTop(report), clip })
     })
+  }],
+  // Today: who waits for you, the latest from each bot and the day's automations, under the summary.
+  // It is made every morning by itself; here it is asked for, as Summarize now does.
+  [['today', 'today-customize'], async () => {
+    // The greeting names whoever it is for when that is not the name they sign in with.
+    await api('PATCH', '/api/people/me', { display: 'Alex Morgan' })
+    await api('POST', '/api/briefing')
+    await until(async () => (await state()).briefing?.status === 'ready', 'the summary')
+    await closeAll()
+    await go('/-today')
+    await win.locator('.today-links').waitFor()
+    // Tall enough for the whole page, the day's automations at its foot included.
+    await sized(SIZE.width, 1100, async () => {
+      await shoot('today')
+      await click(win.getByRole('button', { name: 'Customize briefing' }))
+      await shoot('today-customize', { el: '.dialog', pad: 24 })
+    })
+    await closeAll()
+    await api('PATCH', '/api/people/me', { display: 'Alex' })
   }],
   [['page'], async () => {
     await open(bots.chef)

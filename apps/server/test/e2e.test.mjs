@@ -2650,11 +2650,15 @@ test('local models: a model server on this computer is found and runs a bot, wit
       res.writeHead(200, { 'Content-Type': 'text/event-stream' })
       return void res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: 'They spoke of herons.' } }] })}\n\ndata: [DONE]\n\n`)
     }
+    // Some local models start over at call_1 every turn, even for two tools in one reply.
+    const offer = (superpower, index) => ({ index, id: 'call_1', function: { name: 'activate_superpower', arguments: JSON.stringify({ superpower, why: 'For the trip' }) } })
     const delta = last.role === 'tool'
       ? { content: `The tool said: ${last.content}` }
-      : last.content.startsWith('save')
-        ? { tool_calls: [{ index: 0, id: 'call_1', function: { name: 'write_file', arguments: JSON.stringify({ path: 'memory/local.md', content: 'kept here' }) } }] }
-        : { content: `Local echo: ${last.content}` }
+      : last.content === 'offer both'
+        ? { tool_calls: ['field-guide', 'weather'].map(offer) }
+        : last.content.startsWith('save')
+          ? { tool_calls: [{ index: 0, id: 'call_1', function: { name: 'write_file', arguments: JSON.stringify({ path: 'memory/local.md', content: 'kept here' }) } }] }
+          : { content: `Local echo: ${last.content}` }
     res.writeHead(200, { 'Content-Type': 'text/event-stream' })
     res.end(`data: ${JSON.stringify({ choices: [{ delta }] })}\n\ndata: [DONE]\n\n`)
   })
@@ -2682,6 +2686,40 @@ test('local models: a model server on this computer is found and runs a bot, wit
     assert.equal(fs.readFileSync(path.join(dataOf(home), 'bots', runner.id, 'workspace', 'memory', 'local.md'), 'utf8'), 'kept here')
     assert.deepEqual([asked[0].model, asked[0].messages[0].role, asked[0].tools.some((t) => t.function.name === 'write_file')], ['tiny-local', 'system', true])
     assert.equal(asked.every((request) => !request.headers), true)
+
+    // A previous result must not answer a new card. Two cards offered together must each
+    // have a working button, even when the model used the same id for all three calls.
+    const callIds = async () => (await api('GET', `/api/threads/${id}`)).items.flatMap(({ data }) => data.type === 'function_call' ? [data.call_id] : [])
+    const offerBoth = async () => {
+      const before = (await callIds()).length
+      await api('POST', `/api/threads/${id}/messages`, { text: 'offer both' })
+      const calls = await until(async () => {
+        const all = await callIds()
+        return all.length === before + 2 && all
+      })
+      assert.equal(new Set(calls).size, calls.length)
+      return calls.slice(-2).map((call) => `/api/threads/${id}/superpower-offers/${call}`)
+    }
+    const [guide, weather] = await offerBoth()
+    assert.equal((await api('GET', weather)).power, 'weather')
+    await api('POST', weather, { declined: true })
+    assert.equal((await api('GET', guide)).power, 'field-guide')
+    await api('PUT', `/api/bots/${runner.id}/superpowers/field-guide`, { on: true })
+    await settle(id)
+    // The results finished in reverse order. The model still gets each with its own call.
+    const replay = asked.findLast((request) => request.messages.at(-1).role === 'tool').messages
+    const calls = replay.flatMap((m) => m.tool_calls ?? [])
+    const results = replay.filter((m) => m.role === 'tool')
+    assert.equal(calls[0].id, 'call_1')
+    assert.equal(new Set(calls.map((c) => c.id)).size, 3)
+    assert.deepEqual(results.map((m) => m.tool_call_id), calls.map((c) => c.id))
+    assert.match(results[1].content, /^Activated: Field guide/)
+    assert.match(results[2].content, /^The user said not now/)
+    await api('PUT', `/api/bots/${runner.id}/superpowers/field-guide`, { on: false })
+    await offerBoth()
+    await api('POST', `/api/threads/${id}/stop`)
+    const stopped = await settle(id, 5000)
+    assert.equal(stopped.filter((d) => d.type === 'function_call_output' && /stopped by the user/.test(d.output)).length, 2)
 
     // A picture goes with its message; a model that does not see pictures is asked again with them only named.
     await api('POST', `/api/threads/${id}/messages`, { text: 'see?', attachments: [(await pick(runner.id, 'dot.png', PNG)).id] })
@@ -4284,8 +4322,14 @@ test('calls: a subagent written to again from a call reports once for what was a
         'a=says:Okay, thanks, bye',
       ),
     })
+    // Once the call has its answer, a new task for the same subagent in chat stays in chat.
+    await until(() => told().some((text) => text.includes('Subagent "Writer"') && text.includes('Writer again.')), 20_000)
+    await toolIn(conversation, 'message_subagent', { id: writer.id, message: '!say Written follow-up.' })
+    await until(async () => (await settle(conversation)).some((d) => d.role === 'assistant' && d.text.includes('Written follow-up.')))
+    // Wait through the next pauses and the goodbye, which also includes any results still waiting to be said.
     await until(async () => (await api('GET', '/api/state')).call === null, 50_000)
-    // What the one started in writing reported before the call wrote to it is not the call's; what it reported after is, as that.
+    assert.ok(!told().some((text) => text.includes('Written follow-up.')), 'the written answer never reached the voice')
+    // Of the three reports, only the one requested on the call was said.
     const writes = told().filter((text) => text.includes('Subagent "Writer"'))
     assert.equal(writes.length, 1)
     assert.match(writes[0], /What came back for “!tool message_subagent [^”]*"message":"!say Writer again\.","on_call":"answer"\}”:\n\nEcho: <subagent_notification>\nSubagent "Writer" \(id: [^)]+\) — completed\nWriter again\.\n/)

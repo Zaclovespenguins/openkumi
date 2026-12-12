@@ -842,10 +842,11 @@ agent.onAnswered((threadId, asked, reply) => {
     const key = ofThisCall(session, message)
     if (!key) return undefined
     const all = session.requests.filter((request) => request.passed.has(key))
-    const open = all.filter((request) => !request.back.has(key))
     const made = message.source === 'subagent' ? (agent.reportMadeAt(message.item) ?? Infinity) : Infinity
-    const covered = open.filter((request) => request.passed.get(key)!.at <= made)
-    if (!covered.length && open.length) return undefined
+    const covered = all.filter((request) => !request.back.has(key) && request.passed.get(key)!.at <= made)
+    // A subagent can be reused in chat after it answered the call. Only a new request on the
+    // call can make another report its own. An automation can report on every run.
+    if (message.source === 'subagent' && !covered.length) return undefined
     return (covered.length ? covered : all.slice(-1)).map((request) => (request.back.add(key), { request, key }))
   })
   working(session)
