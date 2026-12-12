@@ -1,6 +1,6 @@
 {
   "name": "@openkumi/docs",
-  "version": "0.0.24",
+  "version": "0.0.25",
   "description": "docs.openkumi.ai, OpenKumi's documentation.",
   "private": true,
   "type": "module",
