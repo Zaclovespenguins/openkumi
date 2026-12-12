@@ -86,7 +86,7 @@ First come the bots that wait for you, with a question to answer or a request to
 
 Every morning at 7, your main assistant writes a few lines on top of Today: what changed, what needs a decision first, and which bot it came from, with a link to each. **Listen** reads Today aloud: the greeting, the summary and every line under it. With **Spoken briefing** on, it is read to you the first time you open Today each day, on that computer or that iPhone.
 
-**Customize briefing** chooses the bots it covers, what it covers (**Requests and alerts**, **Recent replies**, **Upcoming and missed runs**), when it is written (**Every day**, **Weekdays** or **No schedule**, at a time of yours) and what it should focus on, such as meetings, travel and deadlines. **Summarize now** writes one at any time.
+**Customize briefing** chooses the bots and the topics Today covers (**Requests and alerts**, **Recent replies**, **Upcoming and missed runs**), when the summary is written (**Every day**, **Weekdays** or **No schedule**, at a time of yours) and what it should focus on, such as meetings, travel and deadlines. The summary is written from the requests and the replies: automations are in the list under it, not in the summary. **Summarize now** writes one at any time.
 
 ![Customize briefing: Include updates from Kumi, Researcher, Inbox, Chef and Travel, all picked. Topics: Requests and alerts, Recent replies, and Upcoming and missed runs. AI summary Every day, Briefing time 07:00, Europe/Berlin. A field, What should the summary focus on?, with For example, meetings, travel and deadlines. A note that summaries use Kumi's AI provider and what they send. Spoken briefing, switched off, then Save and Cancel.](./today-customize.webp "Customize briefing: which bots, which topics, when, and what to focus on.")
 
@@ -187,7 +187,7 @@ An answer comes at the first pause. A task done after you've moved on comes as a
 
 :::before[The iPhone app comes through TestFlight, and a summary is written every morning]
 - **On the iPhone**, this version changes the app itself, to read Today aloud, so it comes as a new build in TestFlight's public beta once Apple's beta review passes it, instead of an update over the air. Until you install it, the app you have keeps working with 0.0.25 on your computer, without Today and without the superpower cards: when a bot offers one, tap its card on the computer, or switch the superpower on from its page.
-- **From the first morning after you update**, your main assistant writes Today's summary at 7, with its AI provider. To change the time or stop it, open **Today**, then **Customize briefing**, and choose **No schedule**.
+- **Once you've updated**, your main assistant writes Today's summary every morning at 7, with its AI provider. If you update after 7, it writes the first one right away, as soon as there is a request or a reply from the past day to sum up. To change the time or stop it, open **Today**, then **Customize briefing**, and choose **No schedule**.
 :::
 
 ## Also in this release
