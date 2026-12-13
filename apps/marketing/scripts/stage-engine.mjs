@@ -180,6 +180,29 @@ async function answer(prompt) {
   if (prompt.includes('<bot_message from="Travel"')) {
     return 'Travel found two, both close to the river: **Hotel Bairro Alto** at €148 a night, by the tram, and **Memmo Príncipe Real** at €156, with a pool and breakfast. Shall I ask it to book the first?'
   }
+  // Chef saves a report of the week's food each Monday. Asked for a dashboard from it, it asks where
+  // the dashboard should go, then proposes one on a card in the conversation, from the report's numbers.
+  if (prompt.includes('weekly food report into a dashboard')) {
+    await tool('ask_user', {
+      questions: [
+        {
+          question: 'Where would you like your dashboard?',
+          dashboardDestination: true,
+          options: [
+            { label: 'Save in Dashboards', description: 'Review it before saving. It updates with each Monday report.' },
+            { label: 'Show once in chat', description: 'This week’s numbers, here in the conversation.' },
+          ],
+        },
+      ],
+    })
+    return null
+  }
+  if (prompt.includes('→ Save in Dashboards')) {
+    const target = 'files/reports/weekly/YYYY-MM-DD.json'
+    const widgets = [['Food, €', 'Spent on food'], ['Dinners cooked', 'Dinners cooked'], ['Meals out', 'Meals out']].map(([title, label]) => ({ title, source: 'report', target, field: `kpi:${label}`, chart: 'number', every: 1440 }))
+    await tool('propose_dashboard', { title: 'Food this week', widgets, alert: { widget: 1, below: false, threshold: 120 } })
+    return 'Here’s a draft from Monday’s report, with an alert when a week’s food passes €120. Review it, and save it when it looks right.'
+  }
   // Inbox needs a choice before it can answer the landlord, so it asks with a card of answers.
   if (prompt.includes('Answer the landlord')) {
     await tool('ask_user', {
