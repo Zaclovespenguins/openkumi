@@ -752,6 +752,40 @@ const SCENES = [
     for (const x of await win.locator('.composer .tray-x').all()) await x.click().catch(() => {})
     await win.locator('.composer .composer-input').fill('')
   }],
+  // A dashboard asked for in the conversation: Chef's weekly food report, which it saves each Monday.
+  // Chef asks where it should go, and proposes one on a card with the report's numbers. Reviewed and
+  // saved, it joins Trip watch in the list, where each dashboard is a card with its first number.
+  [['dashboard-chat', 'dashboards'], async () => {
+    const monday = (weeksAgo) => {
+      const day = new Date(Date.now() - weeksAgo * 7 * 86_400_000)
+      day.setDate(day.getDate() - ((day.getDay() + 6) % 7))
+      return day.toLocaleDateString('en-CA')
+    }
+    for (const [weeksAgo, spent, cooked, out] of [[1, '88', '9', '3'], [0, '104', '11', '2']]) {
+      const kpis = [{ label: 'Spent on food', value: spent }, { label: 'Dinners cooked', value: cooked }, { label: 'Meals out', value: out }]
+      await api('PUT', `/api/bots/${bots.chef.id}/file?path=${encodeURIComponent(`files/reports/weekly/${monday(weeksAgo)}.json`)}`, { content: JSON.stringify({ week: monday(weeksAgo), kpis }, null, 2) })
+    }
+    await open(bots.chef)
+    await win.locator('.composer .composer-input').fill('Turn my weekly food report into a dashboard.')
+    await win.keyboard.press('Meta+Enter')
+    const choice = win.locator('.dashboard-choice')
+    await choice.waitFor({ timeout: 30_000 })
+    await click(choice.getByRole('button', { name: /Save in Dashboards/ }))
+    const card = win.locator('.dashboard-card')
+    await card.waitFor({ timeout: 30_000 })
+    await idle()
+    await shoot('dashboard-chat', { settle: () => scroll('end') })
+    await click(card.getByRole('button', { name: 'Review dashboard' }))
+    await win.waitForFunction(() => [...document.querySelectorAll('.db-tile .db-value')].filter((v) => v.textContent !== '—').length === 3, null, { timeout: 20_000 })
+    await click(win.getByRole('button', { name: 'Save', exact: true }))
+    await win.locator('.parts > header', { hasText: 'Food this week' }).waitFor({ timeout: 20_000 })
+    // Trip watch pinned, so it stands at the top, wide, with its line over the week.
+    const trip = (await state()).dashboards.find((d) => d.title === 'Trip watch')
+    await api('PATCH', `/api/dashboards/${trip.id}`, { revision: trip.revision, action: 'pin' })
+    await go('/-dashboards')
+    await win.locator('.db-cards').first().waitFor()
+    await shoot('dashboards')
+  }],
   [['call-button'], async () => {
     await open(bots.kumi)
     const call = win.getByRole('button', { name: `Call ${bots.kumi.name}` })
@@ -884,6 +918,9 @@ const SCENES = [
     const card = win.locator('.questions.approval')
     await card.waitFor({ timeout: 30_000 })
     await sized(SIZE.width, 760, () => shoot('mail-card', { settle: () => scroll('end'), el: card, also: [win.locator('.msg.user', { hasText: 'check in late' }).last()], pad: 16 }))
+    // Sent, so that Travel waits for nothing in the pictures after this one.
+    await click(card.getByRole('button', { name: 'Send', exact: true }))
+    await until(async () => (await itemsOf((await state()).threads.find((t) => t.botId === bots.travel.id && t.kind === 'chat' && !t.parentId && !t.archivedAt).id)).some((d) => d.role === 'assistant' && d.text?.includes('when the hotel answers')), 'Travel to send the mail')
   }],
   // Asked for a forecast, Kumi offers the Weather superpower on a card. Activated there, it carries on.
   [['superpower-offer', 'superpower-offer-done'], async () => {
@@ -1069,6 +1106,8 @@ const SCENES = [
  */
 function teamHistory() {
   const db = new DatabaseSync(path.join(dataOf(home), 'openkumi.db'))
+  // The server may still be writing what the last scenes' bots did: wait for it rather than fail.
+  db.exec('PRAGMA busy_timeout = 15000')
   const B = { kumi: bots.kumi, travel: bots.travel, inbox: bots.inbox, chef: bots.chef, researcher: bots.researcher }
   const now = Date.now()
   const DAY = 24 * HOUR
