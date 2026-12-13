@@ -1,0 +1,163 @@
+---
+title: Dashboards
+description: "Charts and issue lists a bot keeps up to date: what each can read, how often it checks, alerts when a number crosses a line, and when a model is asked."
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components'
+import Screenshot from '../../components/Screenshot.astro'
+
+A dashboard keeps the numbers a bot looks after in one place, up to date through the day: how
+many automation runs it had, how many tokens it used, errors in Sentry, an event in PostHog, open
+issues in Linear, a number from a public feed. The computer that runs your bots reads them on a
+schedule and draws them, and can tell you when a number crosses a line you set. None of that
+asks a model: a model is only asked when you choose one of the options that say so.
+
+<Screenshot name="dashboard" alt="Trip watch, a dashboard of Travel's, Alert, No model on refresh, with Refresh and Edit. Under Overview, Sources and Activity & usage, 7 days is picked, beside the rule, One euro in pounds below 0.83. Three widgets: One euro in pounds, from a public JSON feed, 0.8351 with a line over the week; Tokens · last 24 hours, 250,290 with a line over the week; and Flight checks · 24 hours, 3. Each says when it last read its source and how often it checks." caption="A dashboard: each widget's latest value and its history, read by the computer with no model." />
+
+## Where they are
+
+- **On the computer**, **Dashboards** in the sidebar, under **Today**, lists them by bot, with the
+  ones you pinned first. Pinned dashboards also have a line of their own under it in the sidebar,
+  and the number beside **Dashboards** counts the alerts that are open.
+- **In a bot's settings**, the **Dashboards** tab has that bot's dashboards and **New dashboard**.
+- **In a bot's conversation**, the table button at the top starts a new dashboard for that bot.
+- **On the iPhone**, **Dashboards** on the first screen, with any open alert under it, and a
+  **Dashboards** row on each bot's card and in its settings. Dashboards are made, changed and read
+  the same way there.
+
+A dashboard belongs to one bot and uses only that bot's accounts and keys. When the bot is
+deleted, its dashboards go with it.
+
+## Making a dashboard
+
+Choose **New dashboard**, then the bot it is for (already chosen when you start from a bot). There
+are two ways to start:
+
+- **Ask bot.** Say what to track under **What should your bot track?** ("Track automation runs
+  and alert me at 10") and choose **Suggest dashboard**. The bot's model fills in the steps below
+  for you to check. It does not choose accounts or keys: you do that yourself.
+- **Set up manually** starts from one widget, for the bot's automation runs.
+
+<Screenshot name="dashboard-new" alt="New dashboard for Travel, step 2 of 5, Sources: Dashboard name Trip watch, one widget, 1 · Public JSON, and Add widget. Data source Public JSON is picked, with Public HTTPS address https://api.frankfurter.dev/v1/latest and Numeric field rates.GBP, and Check every, Daily at 09:00. At the foot, Ask bot and Continue." caption="Setting a dashboard up by hand: a number from a public feed, read once a day." />
+
+<Steps>
+
+1. **Sources.** Give the dashboard a name and choose each widget's **Data source** (see
+   [What a dashboard can read](#what-a-dashboard-can-read)) and how often it is read under
+   **Check every**: every 15 or 30 minutes, **Hourly**, or **Daily at 09:00**, in the time zone of
+   the computer that runs your bots. **Add widget** adds another, up to eight, each with a source
+   and a schedule of its own.
+
+2. **Widgets.** Give each widget a title and a chart: **Number**, **Line** or **Bars**. Linear
+   issues are always a **List**. **Move up** and **Move down** set their order.
+
+3. **Rules.** Choose what happens on each check: **Monitor**, **Alert** or **Investigate** (see
+   [Alerts, and when a model is asked](#alerts-and-when-a-model-is-asked)), and whether the bot
+   writes a **Bot commentary**.
+
+4. **Preview.** **Preview** reads every source once, with no model and no alert, and shows what
+   the dashboard would show. **Save dashboard** keeps it, with those readings as the first point
+   of each history. Save within five minutes of the preview, or preview again.
+
+</Steps>
+
+**Edit** on a dashboard goes through the same steps. Changing a widget's source, account or key
+starts its history afresh.
+
+## What a dashboard can read
+
+| Data source | What it reads | What it needs |
+| --- | --- | --- |
+| **Automation runs** | How many runs of the bot's automations started in the last 24 hours | Nothing |
+| **Tokens** | How many tokens (in and out) the bot's model used in this hour and the 23 before it | Nothing |
+| **Linear**, through the bot's connection | Up to 20 recent issues of a team, closed ones included | The [Linear superpower](/superpowers/) active and signed in for the bot, and the team's name or ID |
+| **Linear**, with an API key | Up to 20 open issues of a team: in its backlog, not started or started | A personal API key for `api.linear.app` in the bot's secrets, and the team's UUID |
+| **Sentry** | Error events in the last hour | A token for `sentry.io` in the bot's secrets, the organization's slug and the project's number |
+| **PostHog** | How many times an event happened in the last 24 hours | A personal API key for `us.posthog.com` or `eu.posthog.com` in the bot's secrets (choose **US** or **EU** to match), the project's number and the event's exact name |
+| **Public JSON** | One number from a feed anyone can read | Its `https` address, with no sign-in, query or `#` in it, and the field the number is in, written with dots, such as `prices.0.amount` |
+
+Keys are kept in the bot's [vault](/secrets/): **Manage keys** opens it, and the widget names
+the key, never its value. Give a key only the access needed to read. Never put a key in a
+dashboard's name, a widget's title or a feed's address.
+
+A public feed is read from your computer, as a [watched page](/automations/) is: only a public
+address, never one on your own network. The field has to hold a number, not a number written as
+text.
+
+## Keeping it up to date
+
+The computer that runs your bots reads each source when it is due. While that computer is off or
+asleep nothing is read, and the chart has a gap. When it wakes, a source that is overdue is read
+once. **Refresh** reads every source now.
+
+- **Overview** shows each widget's latest value and its history over **24h**, **7 days** or
+  **30 days**, and when it was last read.
+- **Sources** shows, for each widget, when it was last tried, when it last worked and when it is
+  read next, and why it failed if it did. **Account access** opens the bot's superpowers or
+  secrets, and **Source settings** its settings.
+- **Activity & usage** counts the dashboard's reads of its sources, its model runs and the tokens
+  they used, with its latest 100 events: refreshes, alerts, failures, changes.
+
+A history keeps 30 days, and at most 3,000 points per widget.
+
+When a source cannot be read (a key expired, a project moved), the widget keeps its last good
+value marked **Stale**, with the reason, and the dashboard is marked **Check access**. It is tried
+again after 5 minutes, then less and less often, up to every 6 hours. Fix the account or key, then
+**Edit**, **Preview** and save again. When a bot signs in to an app again, or a key is replaced,
+the widget is not read and stays **Stale** until you preview and save again, since the account
+behind it may have changed.
+
+**Pause** stops the reads, and **Resume** starts them again. **Pin** puts the dashboard under
+**Dashboards** in the computer's sidebar. **Archive** stops it and moves it to **Archived**, where
+**Restore** brings it back, paused.
+
+## Alerts, and when a model is asked
+
+Each dashboard has one of three ways of working, chosen under **Rules**:
+
+| Rule | On each check | Model |
+| --- | --- | --- |
+| **Monitor** | Draws the new values, and nothing else. | Never |
+| **Alert** | Also tells you once when a number you chose crosses a threshold: **At or above** it, or **Below** it. | Only if you choose **Investigate with model** on an alert |
+| **Investigate** | The same, and on each crossing the bot's model is asked what it means, from the dashboard's readings. | On each crossing |
+
+An alert says which widget crossed which threshold, with the value. On the computer it comes as a
+notification when **Notify me when a bot needs me** is on (in **Settings → General**), and counts
+on **Dashboards** in the sidebar, and on the app's icon in the Mac's Dock, until you **Dismiss**
+it or the number comes back. On the iPhone it is
+under **Dashboards** on the first screen. The dashboard itself shows it at the top until the number
+comes back.
+
+- The first value a rule reads is where it starts: a number already over the line then does not
+  alert. Another alert needs the number to come back first, and then cross again.
+- A source that cannot be read neither starts nor ends an alert.
+
+**Bot commentary**, switched on under **Rules**, asks the bot's model for two sentences about the
+readings after every refresh that read something, also when nothing changed. Leave it off to keep
+the dashboard free of model use.
+
+A model, when asked, is the bot's own, with no tools: it is sent the dashboard's latest readings
+(with the titles and states of Linear issues) and nothing else of yours, and what it uses counts
+toward the bot's usage and the dashboard's **Activity & usage**. **Suggest dashboard** is a model
+run of the bot's too. When the bot's provider is switched off, the readings are still kept.
+
+### An issue in Linear
+
+When the model is asked about an alert (with **Investigate**, or **Investigate with model**) and
+the dashboard has a Linear widget read with an API key, the model may find the matching issue among
+those the widget read, or propose a new one. **Review issue** shows the proposal to
+read and change: **Create issue in Linear** files it, **Decline** drops it.
+
+- Nothing is filed without your **Create issue in Linear**, and the key needs permission to create
+  issues. When the Linear superpower's action that creates issues is set to **Never** for the bot,
+  no issue is created.
+- First, the whole team is searched for an issue with the same title. When there is one, it is
+  named instead of a new one being made.
+- When it cannot be told whether the issue was created, the dashboard says to look in Linear.
+  It never tries again by itself, and never closes an issue when the number comes back.
+
+<Aside type="note" title="What dashboards do not do">
+  They read the sources above and no others, one number or list per widget, and only while the
+  computer that runs your bots is on. A dashboard cannot change anything in the apps it reads,
+  apart from the Linear issue you approve.
+</Aside>
