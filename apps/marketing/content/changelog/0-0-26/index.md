@@ -56,7 +56,7 @@ The computer that runs your bots reads each source when it is due, every 15 or 3
 
 ![Setting a dashboard up by hand, step 2 of 5, Sources, for Travel: Dashboard name Trip watch, one widget, Public JSON, with the address https://api.frankfurter.dev/v1/latest and the numeric field rates.GBP, checked Daily at 09:00. At the foot, Ask bot and Continue.](./dashboard-new.webp "Setting one up by hand: a number from a public feed, read once a day.")
 
-With **Alert**, the dashboard also tells you when a number crosses a line you set, at or above it or below it: as a notification on the computer, and under **Dashboards** on the iPhone's first screen. Still no model. A model is asked only when you choose so: **Investigate** has the bot's model look at the readings when an alert opens, and **Bot commentary** writes two sentences after every refresh. With a Linear widget read with an API key, the model may draft an issue, which goes to Linear only when you read it and choose **Create issue in Linear**.
+With **Alert**, the dashboard also tells you when a number crosses a line you set, at or above it or below it: as a notification on the computer, and under **Dashboards** on the iPhone's first screen. Still no model. A model is asked only when you choose so: **Investigate** has the bot's model look at the readings when an alert opens, and **Bot commentary** writes two sentences after every refresh that read something. With a Linear widget read with an API key, the model may draft an issue, which goes to Linear only when you read it and choose **Create issue in Linear**.
 
 :::phones[On the iPhone: Dashboards on the first screen, and the same dashboard.]
 ![The iPhone's first screen: Good morning, Alex, Inbox's card, Needs you, When can the engineer come to fix the boiler?, the Today banner, then Dashboards · 1, the strip Next 10:00 Check my flight, and a row for each bot.](./home-iphone.webp)
@@ -130,6 +130,6 @@ With Video Studio active for a bot, ask it:
 
 :::before[Video Studio replaces Video editing and Remotion, Today's lines come from each bot, and the iPhone waits for the 0.0.25 build]
 - **Video Studio.** A bot that had **Video editing** or **Remotion** has neither after updating: open its **Superpowers** and activate **Video Studio**. The projects and videos it made stay in its files.
-- **Today.** The paragraph your main assistant wrote every morning is now a line or two from each bot, written with each bot's own AI provider. To change the time or stop it, open **Today**, then **Customize briefing**, and choose **No schedule**. **Listen** and **Spoken briefing** are gone.
+- **Today.** The paragraph your main assistant wrote every morning is now a line or two from each bot, written with each bot's own AI provider. To change the time, open **Today**, then **Customize briefing**, and set **Briefing time**; to stop it, choose **No schedule** under **AI summary**. **Listen** and **Spoken briefing** are gone.
 - **On the iPhone**, everything new comes over the air, onto the 0.0.25 build, which is still in Apple's beta review. Once TestFlight's public beta has it, install it, and this version comes with it. Until then the app you have keeps working with 0.0.26 on your computer, without Today and Dashboards.
 :::

@@ -223,19 +223,22 @@ Each bot you include that has a request or a reply from the past day writes its 
 its own AI provider, with a light model when the provider has one: at most two short lines, about a
 request that waits for you or news from the past day, in your language. Tools and web search are off, nothing is added to its conversation,
 and each counts toward your plan or usage like any other request. A bot is sent your focus and its
-latest request or reply, and is not asked again the same day while that has not changed.
+latest request or reply. While OpenKumi keeps running and nothing it would send has changed, it
+is not asked again the same day.
 
-**Include recent chats and notes** asks every bot you include, and gives each more to go on: the
+**Include recent chats and notes**, with the topic **Recent replies** on, asks every bot you
+include, and gives each more to go on: the
 last messages of its conversation, its instructions and memory notes, and what it is
 [keeping an eye on](/proactive-updates/#keeping-an-eye-on) when its proactive updates are on. With
-it on, **To-dos and events from chats** lets a bot add to **Your day** what came up there: something
+it on, and **Recent replies** with it, **To-dos and events from chats** lets a bot add to **Your
+day** what came up there: something
 due today, tomorrow or already late, and an event agreed on for today or tomorrow, unless it is
 already in a task list or a calendar. They show with the bot's face and open the conversation where
 they came up. While it is off, **Summarize now** may ask whether to include them.
 
 **Customize briefing**, at the top of Today, chooses what it covers:
 
-- under **Your day**, each calendar and Todoist list by bot, to leave one out, **Show tomorrow
+- under **Your day**, each calendar and each bot's Todoist, to leave one out, **Show tomorrow
   after 18:00**, **Include recent chats and notes** and **To-dos and events from chats**;
 - **Include updates from**: the bots. Until you pick, every bot you can see is included;
 - **Topics**: **Requests and alerts**, **Recent replies**, **Upcoming and missed runs**;
@@ -245,7 +248,7 @@ they came up. While it is off, **Summarize now** may ask whether to include them
 Changing the bots, the topics, the focus or what the bots are sent clears today's summary: choose
 **Summarize now** for a new one.
 
-<Screenshot name="today-customize" alt="Customize briefing: Your day, with a button for each calendar and Todoist list by bot, and the switches Show tomorrow after 18:00, Include recent chats and notes and To-dos and events from chats; Include updates from, with a button for each bot; Topics, with Requests and alerts, Recent replies and Upcoming and missed runs; AI summary Every day, Briefing time 07:00 with the time zone; a field for what the summary should focus on; what each bot sends to its AI provider; and Save." />
+<Screenshot name="today-customize" alt="Customize briefing: Your day, with a button for each calendar and each bot's Todoist, and the switches Show tomorrow after 18:00, Include recent chats and notes and To-dos and events from chats; Include updates from, with a button for each bot; Topics, with Requests and alerts, Recent replies and Upcoming and missed runs; AI summary Every day, Briefing time 07:00 with the time zone; a field for what the summary should focus on; what each bot sends to its AI provider; and Save." />
 
 ### When it asks you to choose
 
