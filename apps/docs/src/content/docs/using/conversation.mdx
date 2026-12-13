@@ -166,34 +166,86 @@ the mark away without answering. Reading alone does not: the bot is still waitin
 
 ### Your daily briefing
 
-Open **Today** in the sidebar or tap **Today** on the phone’s first screen. Requests that still
-need you come first, even if they arrived yesterday. The list also shows each visible bot’s latest
-reply from the last 24 hours and the automations due today, running now or recently missed or
-failed. Automations hidden from the phone’s first screen stay out of this list too.
+Open **Today** in the sidebar, or tap **Today** on the phone's first screen. It puts your day, the
+bots that wait for you and what they have told you on one page. Reading it marks nothing as read:
+the dots stay until you open the conversation.
 
-<Screenshot name="today" alt="Today in the desktop app: Daily briefing, a banner with the date, Good morning, Alex, and Listen, then the AI summary of what Inbox, Travel, Kumi and Researcher said, with a link to each. Under it, Latest updates: Inbox's question about the boiler with Answer, and the latest from Researcher, Kumi and Travel with Read update. Then Automations: Check my flight at 08:00 and Plan next week’s dinners at 17:00, and Summarize now." caption="Today: the summary, then who waits for you, the latest from each bot and the day’s automations." />
+<Screenshot name="today" alt="Today in the desktop app: a banner with the date and Good morning, Alex, and Kumi in a picture of the time of day. Under it, Your day, with its count of events and to-dos: two events with their times, then two to-dos. Then AI summary with the time it was written and Update, Needs you, with Inbox's question and Answer, Good to know, a line each from the bots, and Automations today, with Check my flight and Plan next week's dinners." caption="Today: your day, who waits for you, what your bots have to tell you, and the day's automations." />
 
-Reading the briefing leaves unread dots in place. Select an update to open its conversation and
-answer a question or review a request there. Select an automation to see its runs.
+Over it, your main assistant stands in a picture of the time of day: with a coffee in the morning,
+a lemonade in the afternoon, a book in the evening, asleep at night. It holds a clipboard when
+something waits for you, a letter when there is news since the last summary, and writes while a
+summary is made.
 
-By default, OpenKumi prepares an AI summary **every day at 7 AM** in the time zone of the
-computer running your bots. If that computer is asleep, it can catch up later that day.
-The summary covers all visible bots until you pick specific ones in **Customize briefing**.
-There you can also change the topics and time, choose **Weekdays**, or switch automatic
-summaries off with **No schedule**. Changing the bots, topics or focus clears today’s summary.
-Choose **Summarize now** to replace it or to request a summary at any time.
+#### Your day
 
-<Screenshot name="today-customize" alt="Customize briefing: the bots to include updates from, the topics (Requests and alerts, Recent replies, Upcoming and missed runs), AI summary Every day at 07:00 with the time zone, a field for what the summary should focus on, what is sent to the main assistant’s AI provider, the Spoken briefing switch, and Save." />
+**Your day** shows the next two events and the first two to-dos, with how many there are in all.
+Select it for the whole list, with **All**, **Events** and **To-dos**.
 
-OpenKumi combines the updates in one background request to the main assistant’s AI provider.
-If a scheduled request fails, it retries after a minute and then once more five minutes later.
-It uses a light model when available and otherwise the assistant’s
-configured model. The request includes your focus, selected requests and recent reply previews
-and can count toward your usage. It has no tools or web search and adds nothing to your chats.
-The summary links to its sources. The live list below it keeps updating without a model.
+- **Events** come from Apple Calendar and Google Calendar, from each calendar a bot sees (**Sees
+  it** on the superpower's page). An event in a calendar the bot reads **Only busy times** of shows
+  as **Busy**. One that is in several bots' calendars shows once.
+- **To-dos** come from Todoist: those due today, and those overdue, marked **Overdue**, by when
+  they are due, then by priority.
+- Select a to-do to complete it in Todoist. That follows the bot's **Complete tasks** setting on
+  its Todoist page: with **On its own** it is done at once, with **Ask me first** you confirm with
+  **Complete in Todoist**, and with **Never** it cannot be completed from Today.
+- After 18:00, **Your day** becomes **Tomorrow**, and to-dos still due today stand under **Still
+  open today**. To keep today until midnight, switch **Show tomorrow after 18:00** off.
 
-Select **Listen** to hear the briefing. Turn on **Spoken briefing** to hear it the first time you
-open Today each day on this device. This choice stays on the device.
+Each bot with one of these superpowers adds its own, as it sees them. The lists are read from the
+apps while Today is open, every five minutes, and are never sent to a model or kept. When one
+cannot be read, Today says **Some calendars or tasks couldn't load**, with **Update**.
+
+#### What your bots have for you
+
+- **Needs you**: what still waits for you, even from yesterday: a question to answer, a request to
+  review, something to read. Each has its button: **Answer**, **Review request**, **Open chat** or
+  **Read update**. Once you answer, its line is ticked: **Answered**.
+- **Since** the time of the last summary: what your bots said after it.
+- **Good to know**: the news from each bot. Two are shown; the rest are behind **more**.
+- **Automations today**: those that run later today, any running now, and any that failed or were
+  missed in the past day. Automations left off the phone's first screen stay off Today too.
+
+Select a line to open where it came from: the conversation, at that message, or the automation
+and its runs.
+
+#### The AI summary
+
+By default, the lines under **Needs you** and **Good to know** are written **every day at 7 AM**,
+in the time zone of the computer that runs your bots. If that computer is asleep then, they are
+written when it wakes, the same day, and if writing fails, it is tried again after a minute, and
+once more after five. They stay until the next ones replace them, also past midnight. **AI
+summary** says when they were written: **Update** writes them again, and **Summarize now** writes
+them at any time.
+
+Each bot you include that has a request or a reply from the past day writes its own lines, through
+its own AI provider, with a light model when the provider has one: at most two short lines, about a
+request that waits for you or news from the past day, in your language. Tools and web search are off, nothing is added to its conversation,
+and each counts toward your plan or usage like any other request. A bot is sent your focus and its
+latest request or reply, and is not asked again the same day while that has not changed.
+
+**Include recent chats and notes** asks every bot you include, and gives each more to go on: the
+last messages of its conversation, its instructions and memory notes, and what it is
+[keeping an eye on](/proactive-updates/#keeping-an-eye-on) when its proactive updates are on. With
+it on, **To-dos and events from chats** lets a bot add to **Your day** what came up there: something
+due today, tomorrow or already late, and an event agreed on for today or tomorrow, unless it is
+already in a task list or a calendar. They show with the bot's face and open the conversation where
+they came up. While it is off, **Summarize now** may ask whether to include them.
+
+**Customize briefing**, at the top of Today, chooses what it covers:
+
+- under **Your day**, each calendar and Todoist list by bot, to leave one out, **Show tomorrow
+  after 18:00**, **Include recent chats and notes** and **To-dos and events from chats**;
+- **Include updates from**: the bots. Until you pick, every bot you can see is included;
+- **Topics**: **Requests and alerts**, **Recent replies**, **Upcoming and missed runs**;
+- **AI summary**: **Every day**, **Weekdays** or **No schedule**, and the **Briefing time**;
+- **What should the summary focus on?**, such as meetings, travel and deadlines.
+
+Changing the bots, the topics, the focus or what the bots are sent clears today's summary: choose
+**Summarize now** for a new one.
+
+<Screenshot name="today-customize" alt="Customize briefing: Your day, with a button for each calendar and Todoist list by bot, and the switches Show tomorrow after 18:00, Include recent chats and notes and To-dos and events from chats; Include updates from, with a button for each bot; Topics, with Requests and alerts, Recent replies and Upcoming and missed runs; AI summary Every day, Briefing time 07:00 with the time zone; a field for what the summary should focus on; what each bot sends to its AI provider; and Save." />
 
 ### When it asks you to choose
 

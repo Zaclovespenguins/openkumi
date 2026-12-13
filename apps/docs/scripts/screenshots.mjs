@@ -650,9 +650,14 @@ const SCENES = [
   }],
   // Today: who waits for you, the latest from each bot and the day's automations, under the summary.
   // It is made every morning by itself; here it is asked for, as Summarize now does.
+  // With recent chats included, the bots' to-dos from what they said are in Your day too. The
+  // pictures in the docs also have a day of events in Google Calendar, from the tests' stand-in
+  // for Google (apps/server/test/fixtures/google-server.mjs), which this script does not start.
   [['today', 'today-customize'], async () => {
     // The greeting names whoever it is for when that is not the name they sign in with.
     await api('PATCH', '/api/people/me', { display: 'Alex Morgan' })
+    const { briefing } = (await state()).settings
+    await api('PATCH', '/api/settings', { briefing: { ...briefing, team: true, chatTasks: true } })
     await api('POST', '/api/briefing')
     await until(async () => (await state()).briefing?.status === 'ready', 'the summary')
     await closeAll()
@@ -666,6 +671,46 @@ const SCENES = [
     })
     await closeAll()
     await api('PATCH', '/api/people/me', { display: 'Alex' })
+  }],
+  // A dashboard of Travel's: the euro in pounds from a public feed (read from the web), its tokens and
+  // its flight checks. A week of readings goes into the throwaway database first, as age() fills the
+  // usage page, so that the lines have something to draw. Then the step where its sources are chosen.
+  [['dashboard', 'dashboard-new'], async () => {
+    const widget = (id, title, source, chart, every, more = {}) => ({ id, title, source, chart, every, target: '', field: '', account: '', region: 'eu', ...more })
+    const spec = {
+      title: 'Trip watch', mode: 'alert', commentary: false, rule: { widget: 'gbp', below: true, threshold: 0.83 },
+      widgets: [
+        widget('gbp', 'One euro in pounds', 'json', 'line', 1440, { target: 'https://api.frankfurter.dev/v1/latest', field: 'rates.GBP' }),
+        widget('tokens', 'Tokens · last 24 hours', 'tokens', 'line', 60),
+        widget('runs', 'Flight checks · 24 hours', 'runs', 'number', 60),
+      ],
+    }
+    const { ticket, readings } = await api('POST', '/api/dashboards/preview', { botId: bots.travel.id, spec })
+    const { id } = await api('POST', '/api/dashboards', { ticket })
+    const db = new DatabaseSync(path.join(dataOf(home), 'openkumi.db'))
+    const put = db.prepare('INSERT OR REPLACE INTO dashboard_points VALUES (?, ?, ?, ?)')
+    const now = readings.tokens.at
+    for (let h = 168; h >= 1; h--) {
+      put.run(id, 'tokens', now - h * HOUR, Math.round(readings.tokens.value * (1 + 0.28 * Math.sin((2 * Math.PI * h) / 84) + 0.06 * Math.sin(h / 2.7))))
+      if (h % 2 === 0) put.run(id, 'runs', now - h * HOUR, 2 + (h % 3))
+    }
+    ;[0.8342, 0.8351, 0.8337, 0.8319, 0.8326, 0.8344, 0.8339].forEach((rate, i) => put.run(id, 'gbp', now - (7 - i) * 24 * HOUR, rate))
+    db.close()
+    await closeAll()
+    await go(`/-dashboards/${id}`)
+    await win.locator('.db-plot svg').first().waitFor()
+    await click(win.getByRole('button', { name: '7 days' }))
+    // Wide enough for the widgets to stand two by two.
+    await sized(1280, 900, () => shoot('dashboard'))
+    await go(`/-dashboards/new/${bots.travel.id}`)
+    await click(win.getByRole('button', { name: 'Set up manually' }))
+    await win.getByLabel('Dashboard name').fill('Trip watch')
+    await click(win.getByRole('button', { name: 'Public JSON', exact: true }))
+    await win.getByLabel('Public HTTPS address').fill('https://api.frankfurter.dev/v1/latest')
+    await win.getByLabel('Numeric field').fill('rates.GBP')
+    await click(win.getByRole('button', { name: 'Daily at 09:00', exact: true }))
+    await sized(SIZE.width, 800, () => shoot('dashboard-new'))
+    await click(win.getByRole('button', { name: 'Cancel' }))
   }],
   [['page'], async () => {
     await open(bots.chef)

@@ -110,9 +110,25 @@ async function answer(prompt) {
   if (system().startsWith('You dress up the mascot')) return '{"creature":"bear","color":"sky","hat":"headphones","extra":"none","clothes":"orange","emoji":"🤖"}'
   // Today's summary (apps/server/src/briefing.ts), from what the bots said in the scenes' setting up.
   if (system().startsWith("Write your part of the owner's daily briefing")) {
-    const { update } = JSON.parse(prompt)
+    const { update, messages = [] } = JSON.parse(prompt)
     const { kind, item, text } = update
-    return JSON.stringify({ lines: text ? [{ kind: kind === 'answer' ? 'needs' : 'news', item, text }] : [] })
+    // A sentence of the bot's own about what it said last, as a model would write it.
+    const SHORT = [
+      ['Shall I ask it to book', 'Travel found two hotels by the river in Lisbon. Shall I book Hotel Bairro Alto, at €148 a night?'],
+      ['how they compare', 'I picked Lisbon for the last weekend of March: mild, and a direct flight from Berlin.'],
+      ['two hotels by the river', 'Kumi has my two hotels by the river, from €148 a night.'],
+    ]
+    const short = SHORT.find(([words]) => text?.includes(words))?.[1] ?? text
+    const lines = text ? [{ kind: kind === 'answer' ? 'needs' : 'news', item, text: short }] : []
+    // With recent chats included (Customize briefing), what a bot's own words left for today.
+    if (system().includes('Also include open commitments')) {
+      const today = new Date().toLocaleDateString('en-CA')
+      for (const [said, todo] of [['signature for the gym contract', 'Sign the gym contract'], ['book that first', 'Book the passport appointment']]) {
+        const from = messages.find((m) => m.role === 'assistant' && m.text.includes(said))
+        if (from) lines.push({ kind: 'task', item: from.item, text: todo, day: today })
+      }
+    }
+    return JSON.stringify({ lines })
   }
   // A look for a proactive update (apps/server/src/proactive.ts): the passport the owner spoke of
   // is worth a word, once. The answer names the message it goes back to by its number, as asked.
