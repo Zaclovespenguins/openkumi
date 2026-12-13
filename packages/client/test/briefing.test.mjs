@@ -13,7 +13,7 @@ const bundle = await build({
   // The store normally keeps the connection alive with two repeating timers.
   banner: { js: 'const setInterval = () => {}' },
 })
-const { dailyUpdates, dailyRuns, overview, hasBriefingInput, follow, receive, stateNow } = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
+const { assemble, dailyUpdates, dailyRuns, hasBriefingInput, follow, receive, stateNow } = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
 const now = new Date(2026, 11, 9, 8).getTime()
 const before = now - 86_400_001
 const bots = ['Scout', 'Mint', 'Kumi', 'Work'].map((id) => ({ id, name: id }))
@@ -49,8 +49,6 @@ test('what needs a decision comes first, even if it is old, and a newer thread c
   ] }
   const rows = dailyUpdates(bots, standing, plan, now)
   assert.deepEqual(rows.map(({ bot, kind, item }) => [bot.id, kind, item]), [['Kumi', 'needs', 0], ['Work', 'read', 19], ['Scout', 'new', 12]])
-  assert.equal(overview(rows), 'Kumi needs you. 2 updates from your bots.')
-  assert.equal(overview([rows[0], rows[2]]), 'Kumi needs you. Scout has an update.')
   assert.equal(rows[0].action, 'Review request')
   assert.equal(standing.threads[0].readTo, 10)
   assert.deepEqual(dailyUpdates(bots, standing, { ...plan, topics: ['replies'] }, now), [rows[2]])
@@ -71,4 +69,61 @@ test('today respects each automation’s home setting, sorts trouble first and e
   assert.deepEqual(ids(plan), ['missed', 'current', 'train'])
   assert.deepEqual(ids({ ...plan, bots: ['Scout'] }), ['train'])
   assert.deepEqual(ids({ ...plan, topics: ['attention'] }), [])
+})
+
+test('Today previews two remaining events and two priority tasks, keeping distinct records and filtering copies from chats', () => {
+  const day = '2026-12-09', tomorrow = '2026-12-10'
+  const sources = [
+    { key: 'cal', service: 'apple-calendar', botId: 'Scout', name: 'Work' },
+    { key: 'list', service: 'todoist', botId: 'Mint' },
+  ]
+  const events = ['08:00', '10:00', '12:00', '13:00', '15:00', '17:00'].map(time => ({ time, day, title: 'Call', source: 'cal' }))
+  const tasks = Array.from({ length: 12 }, (_, i) => ({ day, identity: String(i), title: 'Call Sam', source: 'list', priority: i === 9 ? 1 : 4 }))
+  const agenda = { sources, items: [...events, ...tasks, tasks[0], { ...events[0], day: tomorrow }] }
+  const summary = { at: now, sources: [{ botId: 'Scout', item: 1, threadId: 'scout', lines: [
+    { kind: 'event', text: 'Call', item: 1, day, time: '10:00' },
+    { kind: 'task', text: 'Call Sam!', item: 1, day },
+    { kind: 'task', text: 'Print tickets', item: 1, day: tomorrow },
+  ] }] }
+  const view = assemble(bots, [], summary, plan, agenda, day, tomorrow, '09:00')
+  assert.equal(view.counts, '5 events · 12 to-dos')
+  assert.equal(view.events.length, 6)
+  assert.equal(view.nowLine, true)
+  assert.deepEqual(view.preview.map(e => e.time ?? e.identity), ['10:00', '12:00', '9', '0'])
+  const evening = assemble(bots, [], summary, plan, agenda, day, tomorrow, '18:00')
+  assert.equal(evening.carry.length, 12)
+  assert.deepEqual(evening.preview.map(e => e.title), ['Call', 'Print tickets'])
+  const limited = assemble(bots, [], summary, { ...plan, tomorrow: false, excluded: ['cal'], chatTasks: false }, agenda, day, tomorrow, '18:00')
+  assert.equal(limited.events.length, 0)
+  assert.equal(limited.tasks.length, 12)
+})
+
+test('overlapping busy times and previews from a server without structured replies stay visible', () => {
+  const day = '2026-12-09'
+  const agenda = {
+    sources: [{ key: 'cal', service: 'google-calendar', botId: 'Scout', name: 'Work' }],
+    items: ['10:00', '11:30'].map(end => ({ source: 'cal', title: '', time: '09:00', end, day })),
+  }
+  const row = { bot: bots[0], kind: 'new', item: 3, at: now, threadId: 'scout', text: 'Coach 2' }
+  const previous = { at: now, text: 'Coach 2', sources: [{ botId: 'Scout', item: 3, threadId: 'scout' }] }
+  const view = assemble(bots, [row], previous, plan, agenda, day, '2026-12-10', '10:15')
+  assert.equal(view.events.length, 2)
+  assert.deepEqual(view.preview.map(e => e.end), ['11:30'])
+  assert.deepEqual(view.news.map(p => p.text), ['Coach 2'])
+})
+
+test('new replies sit above older bullets and live requests replace stale questions', () => {
+  const summary = { at: now, sources: [
+    { botId: 'Scout', item: 1, threadId: 'scout', lines: [{ kind: 'news', item: 1, text: 'Train on time' }] },
+    { botId: 'Mint', item: 0, threadId: 'mint', flagAt: now, lines: [{ kind: 'needs', item: 0, text: 'Old request' }] },
+    { botId: 'Work', item: 0, threadId: 'work', answered: true, lines: [] },
+  ] }
+  const rows = [
+    { bot: bots[0], kind: 'new', item: 3, at: now + 1, threadId: 'scout', text: 'Coach 2' },
+    { bot: bots[1], kind: 'needs', item: 0, at: now + 2, threadId: 'mint', text: 'New request' },
+  ]
+  const { news, since, needs } = assemble(bots, rows, summary, plan, undefined, '2026-12-09', '2026-12-10', '13:00')
+  assert.deepEqual(news.map(p => p.text), ['Train on time'])
+  assert.deepEqual(since.map(p => p.text), ['Coach 2'])
+  assert.deepEqual(needs.map(p => p.text), ['New request', 'Answered'])
 })
