@@ -1,5 +1,5 @@
 // Types shared by the server and the web UI. Import with `import type` only.
-import type { DashboardSummary } from './dashboards'
+import type { DashboardDraft, DashboardSummary } from './dashboards'
 export type * from './dashboards'
 import type { LoginItem } from './desktop'
 import type { Language } from './i18n'
@@ -815,6 +815,8 @@ export interface Question {
   options: { label: string; /** What choosing it means, when the label does not say it all. May be empty. */ description: string }[]
   /** More than one of the options may be chosen. */
   multiple: boolean
+  /** One tap answers where a dashboard belongs. The saved option comes first. */
+  dashboardDestination?: boolean
 }
 
 /**
@@ -896,14 +898,14 @@ export interface Thread {
    */
   held: boolean
   /**
-   * A bot's conversation: the id of the last thing the bot said to its owner in it (a reply, or a
-   * page it showed), as of when it last finished. With `readTo` it says whether there is something
+   * A bot's conversation: the id of the last reply, page or dashboard draft the bot showed its
+   * owner as of when it last finished. With `readTo` it says whether there is something
    * new to read. Missing from older servers, like the two below.
    */
   told?: number
   /**
    * A bot's current conversation: how what it last said (the item `told`) opens, as the bot wrote
-   * it (Markdown), or the title of the page it showed. Enough for a line beside the bot in a list;
+   * it (Markdown), or the title of the page or dashboard draft. Enough for a line beside the bot in a list;
    * '' when it has said nothing yet. Missing from older servers.
    */
   last?: string
@@ -1020,6 +1022,7 @@ export type ItemData =
    * conversation. Self-contained HTML; `height` is the bot's guess, until the page is measured.
    */
   | { type: 'page'; title: string; html: string; height: number }
+  | DashboardDraft
   /** Stands in, for the model, for every item of the thread up to and including item `upTo`. */
   | { type: 'summary'; text: string; upTo: number }
   /**
