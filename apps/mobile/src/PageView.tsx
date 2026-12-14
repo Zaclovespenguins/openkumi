@@ -1,8 +1,8 @@
-// A page a bot showed (show_page), and diagrams and formulas, drawn in a web view of their own.
-// The view is fitted to the page, which tells it how tall it is; tapped links open in Safari. The
-// page cannot reach the app: all it can do is say how tall it is (see @openkumi/client/page).
-import { type ReactNode, useMemo, useState } from 'react'
-import { Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native'
+// The web view reports its height. Chat links open in Safari. Saved artifacts
+// can request a native editor, where the user reviews and saves changes.
+import type { RecordRequest } from '@openkumi/client/artifacts'
+import { type ReactNode, useMemo, useRef, useState } from 'react'
+import { Linking, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import { WebView, type WebViewMessageEvent } from 'react-native-webview'
 import type { ShouldStartLoadRequest } from 'react-native-webview/lib/WebViewTypes'
 import { PAGE_MAX_HEIGHT, pageDocument, pageHeight, readPageMessage } from '@openkumi/client/page'
@@ -16,12 +16,13 @@ function stay(request: ShouldStartLoadRequest) {
   return false
 }
 
-function Web({ html, fit, onHeight, artifact = false }: { artifact?: boolean; html: string; fit: boolean; onHeight?: (height: number) => void }) {
+function Web({ html, fit, onHeight, artifact = false, onRecord }: { artifact?: boolean; onRecord?: (request: RecordRequest) => void; html: string; fit: boolean; onHeight?: (height: number) => void }) {
   const theme = useTheme()
   const appearance = useAppearance()
   const source = useMemo(() => ({ html: pageDocument(html, appearance, artifact) }), [html, appearance, artifact])
   const message = (e: WebViewMessageEvent) => {
     const m = readPageMessage(e.nativeEvent.data)
+    if (artifact && m?.kind === 'record') onRecord?.(m.request)
     if (m?.kind === 'size') onHeight?.(m.height)
   }
   return (
@@ -48,21 +49,33 @@ function Web({ html, fit, onHeight, artifact = false }: { artifact?: boolean; ht
 }
 
 /** A page in the conversation, fitted to its height, with a button to open it full screen. */
-export function PageView({ title, html, height, artifact }: { artifact?: boolean; title: string; html: string; height: number }) {
+export function PageView({ title, html, height, artifact, onRecord }: { artifact?: boolean; onRecord?: (request: RecordRequest) => void; title: string; html: string; height: number }) {
   const theme = useTheme()
   const [measured, setMeasured] = useState<number | null>(null)
   const [full, setFull] = useState(false)
+  // UIKit must finish dismissing the full-screen sheet before presenting the editor.
+  const pending = useRef<RecordRequest | undefined>(undefined)
+  function openEditor() {
+    const request = pending.current
+    pending.current = undefined
+    if (request) onRecord?.(request)
+  }
   return (
     <View style={styles.page} accessibilityLabel={title}>
       <View style={{ height: pageHeight(measured ?? height) }}>
-        <Web artifact={artifact} html={html} fit onHeight={setMeasured} />
+        <Web artifact={artifact} onRecord={onRecord} html={html} fit onHeight={setMeasured} />
       </View>
       {measured !== null && measured > PAGE_MAX_HEIGHT && <Text style={[styles.more, { color: theme.faint }]}>{t('The page goes on. Open it to see all of it.')}</Text>}
       <Pressable accessibilityRole="button" accessibilityLabel={t('Open {title} full screen', { title })} hitSlop={8} onPress={() => setFull(true)} style={[styles.open, { backgroundColor: theme.raised, borderColor: theme.border }]}>
         <Text style={{ color: theme.muted, fontSize: 15, lineHeight: 18 }}>⤢</Text>
       </Pressable>
-      <Sheet title={title} visible={full} close={() => setFull(false)}>
-        <Web artifact={artifact} html={html} fit={false} />
+      <Sheet title={title} visible={full} close={() => setFull(false)} onDismiss={openEditor}>
+        <Web artifact={artifact} onRecord={request => {
+          if (!full || pending.current) return
+          pending.current = request
+          setFull(false)
+          if (Platform.OS !== 'ios') openEditor()
+        }} html={html} fit={false} />
       </Sheet>
     </View>
   )
@@ -72,10 +85,10 @@ export function PageView({ title, html, height, artifact }: { artifact?: boolean
  * Something shown over the conversation, with its title and Done. One where something is changed
  * has Cancel too (`cancel`), which leaves without the change, and its Done can wait (`ready`).
  */
-export function Sheet({ title, visible, close, cancel, ready = true, children }: { title: string; visible: boolean; close: () => void; cancel?: () => void; ready?: boolean; children: ReactNode }) {
+export function Sheet({ title, visible, close, onDismiss, cancel, ready = true, children }: { title: string; visible: boolean; close: () => void; onDismiss?: () => void; cancel?: () => void; ready?: boolean; children: ReactNode }) {
   const theme = useTheme()
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={close}>
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={close} onDismiss={onDismiss}>
       <View style={[styles.sheet, { backgroundColor: theme.bg }]}>
         <View style={[styles.sheetHead, { borderBottomColor: theme.border }]}>
           {cancel && (
