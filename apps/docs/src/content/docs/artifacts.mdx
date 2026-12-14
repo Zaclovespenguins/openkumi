@@ -45,6 +45,8 @@ If an artifact was saved without a number, its bot picks one once, in the backgr
 number is missing from the data after a refresh, the tile shows the page's description instead.
 A page without data sources, such as a tracker, always shows its description.
 
+<Screenshot name="artifacts" alt="Live artifacts: Monthly spending by Kumi, with its description, Track expenses by category and see what's left of a €1,200 monthly budget, and Manual refresh; and Food this week by Chef, with €104, up 18%, spent on food this week, Daily, and a bar for each of the last fourteen days, the last seven darker." caption="Food this week leads with its number; the tracker, with no data sources, says what it is about." />
+
 ## Keep records
 
 Try “Build a personal finance tracker with a €1,200 monthly budget. Let me enter a description,
@@ -98,6 +100,8 @@ whatever its own schedule.
 
 The page shows when its report was saved and, if an automation writes it, when the next one is due.
 **Refresh now** asks first, since reading the same file again brings nothing new:
+
+<Screenshot name="artifact-refresh" width={520} alt="Get new data?, over Food this week: This page shows a report saved 02:40 PM. Refresh only reads it again. For new data, run the automation that writes it. That uses Chef's model and can take a few minutes. Then Cancel, Just refresh and Run “Weekly food report”." caption="Refresh now on a page made from a report: run the automation that writes it, or just read it again." />
 
 - **Run “…”** starts the automation that writes the report. It uses the bot's model, like any run,
   and can take a few minutes. The page updates on its own once the new report is saved.

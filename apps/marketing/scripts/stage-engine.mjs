@@ -205,9 +205,12 @@ async function answer(prompt) {
       document.querySelector('progress').value=spent
       document.querySelector('p').textContent='€'+Math.abs(120-spent)+(spent>120?' over':' left of')+' your €120 budget'
     </script>`
+    // The tile leads with this week's spending, beside the week before, over a bar for each day.
+    const spent = { source: 'days', column: 'spent' }
     await tool('save_artifact', {
       title: 'Food this week', description: 'Weekly spending, meals and progress against your €120 budget.', html, every: 1440,
-      sources: [{ name: 'meals', kind: 'report', target, field: 'kpis', columns: ['label', 'value'] }],
+      sources: [{ name: 'meals', kind: 'report', target, field: 'kpis', columns: ['label', 'value'] }, { name: 'days', kind: 'report', target, field: 'days', columns: ['day', 'spent'] }],
+      headline: { label: 'spent on food this week', value: { ...spent, slice: [-7], sum: true }, previous: { ...spent, slice: [-14, -7], sum: true }, series: spent, chart: 'bars', better: 'down', prefix: '€' },
     })
     return 'I saved **Food this week** in Live artifacts. It checks for your latest Monday report every day.'
   }

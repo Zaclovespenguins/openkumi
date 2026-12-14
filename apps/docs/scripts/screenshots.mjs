@@ -709,9 +709,12 @@ const SCENES = [
       day.setDate(day.getDate() - ((day.getDay() + 6) % 7))
       return day.toLocaleDateString('en-CA')
     }
+    // Each report also has what was spent each day of its week and of the week before, for the tile.
+    const week = { 2: [13, 10, 16, 11, 14, 19, 12], 1: [12, 9, 15, 8, 14, 18, 12], 0: [14, 11, 17, 9, 16, 22, 15] }
+    const daysOf = (weeksAgo) => [weeksAgo + 1, weeksAgo].flatMap((w) => week[w].map((spent, i) => ({ day: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][i], spent })))
     for (const [weeksAgo, spent, cooked, out] of [[1, '88', '9', '3'], [0, '104', '11', '2']]) {
       const kpis = [{ label: 'Spent on food', value: spent }, { label: 'Dinners cooked', value: cooked }, { label: 'Meals out', value: out }]
-      await api('PUT', `/api/bots/${bots.chef.id}/file?path=${encodeURIComponent(`files/reports/weekly/${monday(weeksAgo)}.json`)}`, { content: JSON.stringify({ week: monday(weeksAgo), kpis }, null, 2) })
+      await api('PUT', `/api/bots/${bots.chef.id}/file?path=${encodeURIComponent(`files/reports/weekly/${monday(weeksAgo)}.json`)}`, { content: JSON.stringify({ week: monday(weeksAgo), kpis, days: daysOf(weeksAgo) }, null, 2) })
     }
     await open(bots.chef)
     await win.locator('.composer .composer-input').fill('Turn my weekly food report into a dashboard.')
@@ -752,6 +755,27 @@ const SCENES = [
     await panel.locator('select').selectOption({ label: 'Leisure' })
     await shoot('artifact-entry', { el: '.dialog', pad: 24 })
     await win.keyboard.press('Escape')
+  }],
+  // Refresh on a page made from a report asks first, since the automation that writes it is what brings new data.
+  [['artifact-refresh'], async () => {
+    const writer = await api('POST', '/api/automations', { botId: bots.chef.id, title: 'Weekly food report', prompt: 'Add up what I spent on food and how many dinners I cooked this week, and save it as a dated JSON file in files/reports/weekly/.', trigger: { kind: 'time', schedule: { type: 'daily', time: '08:00', days: [1] } } })
+    try {
+      const page = (await state()).artifacts.find((a) => a.title === 'Food this week')
+      await go('/-artifacts/' + page.id)
+      await win.frameLocator('.artifact-viewer iframe').getByText('€104').waitFor()
+      await click(win.getByRole('button', { name: 'Refresh now' }))
+      await win.locator('.dialog', { hasText: 'Get new data?' }).waitFor()
+      await shoot('artifact-refresh', { el: '.dialog', pad: 24 })
+      await win.keyboard.press('Escape')
+    } finally {
+      await api('DELETE', `/api/automations/${writer.id}`)
+    }
+  }],
+  // The library: each tile leads with its page's number, or says what the page is about.
+  [['artifacts'], async () => {
+    await go('/-artifacts')
+    await win.locator('.artifact-grid').waitFor()
+    await shoot('artifacts')
   }],
   [['call-button'], async () => {
     await open(bots.kumi)
