@@ -22,7 +22,9 @@ export function canDictate() {
 }
 
 interface Session {
+  id: number
   to: WebContents
+  leave: () => void
   child?: ChildProcess
   /** Given up: nothing more it says is passed on. */
   cancelled?: boolean
@@ -32,10 +34,16 @@ interface Session {
 
 let session: Session | null = null
 
+function release(s: Session) {
+  if (session === s) session = null
+  s.to.off('destroyed', s.leave)
+  s.to.off('did-start-loading', s.leave)
+}
+
 function tell(s: Session, event: DictationEvent) {
   if (s.cancelled || s.ended) return
   if (event.type === 'done' || event.type === 'failed') s.ended = true
-  if (!s.to.isDestroyed()) s.to.send('desktop:dictation', event)
+  if (!s.to.isDestroyed()) s.to.send('desktop:dictation', event, s.id)
 }
 
 /** Asks the person, the first time, whether the app may use the microphone. Also asked before a call (main.ts). */
@@ -46,17 +54,32 @@ export async function microphone() {
   return status === 'granted'
 }
 
-export async function startDictation(to: WebContents, locale?: string) {
-  cancelDictation()
-  const s: Session = { to }
-  session = s
-  if (!(await canDictate())) return tell(s, { type: 'failed', code: 'unavailable', message: t('Dictation needs a Mac with macOS 26 or later.') })
-  if (!RECORDING && !(await microphone())) return tell(s, { type: 'failed', code: 'denied', message: t('OpenKumi is not allowed to use the microphone.') })
-  // Stopped or given up while the person was asked.
-  if (session !== s) return
+/** Stop listening before another window takes over. Keep the words in the old draft. */
+export function handOffDictation(to: WebContents) {
+  if (session?.to !== to) return
+  tell(session, { type: 'handoff' })
+  cancelDictation(to, session.id)
+}
 
-  const child = spawn(DICTATION, locale ? [locale] : [], { stdio: ['pipe', 'pipe', 'ignore'] })
-  s.child = child
+export async function startDictation(to: WebContents, id: number, locale?: string) {
+  // Within a window its hooks already handed off to the new draft.
+  if (session?.to === to) cancelDictation(to, session.id)
+  else if (session) handOffDictation(session.to)
+  const s: Session = { id, to, leave: () => cancelDictation(to, id) }
+  session = s
+  // The window can go away while the person is deciding about the microphone.
+  to.on('destroyed', s.leave)
+  to.on('did-start-loading', s.leave)
+  try {
+    if (!(await canDictate())) return tell(s, { type: 'failed', code: 'unavailable', message: t('Dictation needs a Mac with macOS 26 or later.') })
+    if (session !== s || to.isDestroyed()) return
+    if (!RECORDING && !(await microphone())) return tell(s, { type: 'failed', code: 'denied', message: t('OpenKumi is not allowed to use the microphone.') })
+    if (session !== s || to.isDestroyed()) return
+    s.child = spawn(DICTATION, locale ? [locale] : [], { stdio: ['pipe', 'pipe', 'ignore'] })
+  } finally {
+    if (!s.child) release(s)
+  }
+  const child = s.child
   readline.createInterface({ input: child.stdout! }).on('line', (line) => {
     try {
       tell(s, JSON.parse(line))
@@ -65,14 +88,8 @@ export async function startDictation(to: WebContents, locale?: string) {
     }
   })
   child.stdin!.on('error', () => {})
-  // The window went away, or loaded again: nothing is listening for the words any more.
-  const leave = () => session === s && cancelDictation()
-  to.on('destroyed', leave)
-  to.on('did-start-loading', leave)
   const gone = () => {
-    if (session === s) session = null
-    to.off('destroyed', leave)
-    to.off('did-start-loading', leave)
+    release(s)
     tell(s, { type: 'failed', code: 'failed', message: t('Dictation stopped unexpectedly.') })
   }
   // Once its output is all read, so its last words are passed on first.
@@ -80,21 +97,21 @@ export async function startDictation(to: WebContents, locale?: string) {
   child.on('error', gone)
 }
 
-export function stopDictation() {
+export function stopDictation(to: WebContents, id: number) {
   const s = session
-  if (!s) return
+  if (!s || s.to !== to || s.id !== id) return
   if (s.child) s.child.stdin!.write('stop\n')
   else {
     // Still asking for the microphone: nothing was heard.
-    session = null
+    release(s)
     tell(s, { type: 'done', text: '' })
   }
 }
 
-export function cancelDictation() {
+export function cancelDictation(to: WebContents, id: number) {
   const s = session
-  if (!s) return
-  session = null
+  if (!s || s.to !== to || s.id !== id) return
+  release(s)
   s.cancelled = true
   const child = s.child
   if (!child) return

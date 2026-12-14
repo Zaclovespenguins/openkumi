@@ -23,6 +23,7 @@ import { CopyButton, FileLinks, Markdown } from './Markdown'
 import { ModelPicker } from './ModelPicker'
 import { PageFrame, PageViewer } from './PageFrame'
 import { usePrefs } from './prefs'
+import { desktop } from './desktop'
 import { AskedRecord, Questions, WritingAnswer } from './Questions'
 import { BotReaction, YourReaction } from './Reactions'
 import { Answered, Approvals } from './Approvals'
@@ -1190,6 +1191,7 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
     if ((!text && !attached.length) || uploading || !connected) return
     const ids = attached.map((f) => f.id)
     ids.forEach((id) => going.current.add(id))
+    if (dictating.failure?.code === 'interrupted') dictating.dismiss()
     setDraft('')
     setError('')
     stick.current = true
@@ -1409,6 +1411,11 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
               {!writing && (
                 <button className="icon attach" title={t('Attach files')} aria-label={t('Attach files')} onClick={() => filePicker.current?.click()}>
                   <Icon name="plus" size={18} />
+                </button>
+              )}
+              {main && !writing && !speaking && (
+                <button className="icon" title={t('Ask about the screen')} aria-label={t('Ask about the screen')} onClick={() => void desktop.screen.open(bot.id)}>
+                  <Icon name="area" size={18} />
                 </button>
               )}
               <input ref={filePicker} type="file" multiple hidden onChange={(e) => (attach(e.target.files ?? []), (e.target.value = ''))} />

@@ -35,11 +35,11 @@ ipcRenderer.on('desktop:template', (_event, request: TemplateRequest) => {
 })
 
 // A notification that was clicked, kept until the page is there to show what it was about.
-let clicked: string | null = null
-const notices = new Set<(id: string) => void>()
-ipcRenderer.on('desktop:notice', (_event, id: string) => {
-  if (notices.size) notices.forEach((listener) => listener(id))
-  else clicked = id
+let clicked: [string, string?] | null = null
+const notices = new Set<(id: string, threadId?: string) => void>()
+ipcRenderer.on('desktop:notice', (_event, id: string, threadId?: string) => {
+  if (notices.size) notices.forEach((listener) => listener(id, threadId))
+  else clicked = [id, threadId]
 })
 
 // ⌘K, or Search… in the menu bar (apps/desktop/src/main.ts).
@@ -47,10 +47,22 @@ const searches = new Set<() => void>()
 ipcRenderer.on('desktop:palette', () => searches.forEach((listener) => listener()))
 
 const heard = new Set<(event: DictationEvent) => void>()
-ipcRenderer.on('desktop:dictation', (_event, event: DictationEvent) => heard.forEach((listener) => listener(event)))
+// Another draft can start before a previous session's last event reaches this window.
+let dictationId = 0
+ipcRenderer.on('desktop:dictation', (_event, event: DictationEvent, id: number) => {
+  if (id === dictationId) heard.forEach((listener) => listener(event))
+})
 
 const bridge: DesktopBridge | null = initial && {
   initial,
+  screen: {
+    open: (botId) => ipcRenderer.invoke('screen:open', botId),
+    shortcut: (key) => ipcRenderer.invoke('screen:shortcut', key),
+    snapshot: () => ipcRenderer.invoke('screen:snapshot'),
+    ready: () => ipcRenderer.send('screen:ready'),
+    float: (x, y, width, height) => ipcRenderer.send('screen:float', { x, y, width, height }),
+    chat: (botId, threadId) => ipcRenderer.send('screen:chat', botId, threadId),
+  },
   onState(listener) {
     listeners.add(listener)
     if (latest && latest !== initial) queueMicrotask(() => listeners.has(listener) && listener(latest!))
@@ -86,9 +98,9 @@ const bridge: DesktopBridge | null = initial && {
   endFile: (id, ok) => ipcRenderer.invoke('desktop:end-file', id, ok),
   dictation: {
     available: () => ipcRenderer.invoke('desktop:can-dictate'),
-    start: (locale) => ipcRenderer.invoke('desktop:dictate', locale),
-    stop: () => ipcRenderer.invoke('desktop:dictate-stop'),
-    cancel: () => ipcRenderer.invoke('desktop:dictate-cancel'),
+    start: (locale) => ipcRenderer.invoke('desktop:dictate', ++dictationId, locale),
+    stop: () => ipcRenderer.invoke('desktop:dictate-stop', dictationId),
+    cancel: () => ipcRenderer.invoke('desktop:dictate-cancel', dictationId),
     onEvent(listener) {
       heard.add(listener)
       return () => void heard.delete(listener)
@@ -100,9 +112,9 @@ const bridge: DesktopBridge | null = initial && {
   onNotice(listener) {
     notices.add(listener)
     if (clicked) {
-      const id = clicked
+      const target = clicked
       clicked = null
-      queueMicrotask(() => listener(id))
+      queueMicrotask(() => listener(...target))
     }
     return () => void notices.delete(listener)
   },

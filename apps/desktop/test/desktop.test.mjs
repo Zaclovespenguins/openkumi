@@ -1243,7 +1243,8 @@ test('files go with a message: picked or taken out in the composer, pictures mad
   fs.writeFileSync(`${files}/made/plan.pdf`, '%PDF-1.4\n%%EOF\n')
   await win.locator('.composer .composer-input').fill('!tool show_files {"files":["files/made/poster.png","files/made/plan.pdf"]}')
   await win.getByRole('button', { name: 'Send' }).click()
-  const answer = win.locator('.msg.assistant', { hasText: 'Tool result: Shown files/made/poster.png, files/made/plan.pdf to the user' })
+  // Measure the saved reply. Its streaming preview can disappear between the two measurements.
+  const answer = win.locator('.msg.assistant[data-item]', { hasText: 'Tool result: Shown files/made/poster.png, files/made/plan.pdf to the user' })
   await answer.waitFor({ timeout: 30_000 })
   const shown = win.locator('.shown')
   await shown.locator('.gallery.lone .gallery-open img').waitFor()
@@ -5526,4 +5527,242 @@ test('Today links to real updates without clearing the sidebar and shares its ch
   } finally {
     await app.close()
   }
+})
+
+test('Ask Kumi crops and masks a still on this computer, then follows the answer in the same conversation', async () => {
+  const home = 'screen-home'
+  const desktop = `${tmp}/screen-app`
+  fs.mkdirSync(`${tmp}/${home}/people/someone`, { recursive: true })
+  fs.writeFileSync(`${tmp}/${home}/people.json`, JSON.stringify([{ name: 'someone', port: 4317 }]))
+  fs.mkdirSync(desktop)
+  fs.writeFileSync(`${desktop}/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local', loginItemAsked: true }))
+  const win = await launch({ ...env, OPENKUMI_HOME: `${tmp}/${home}`, OPENKUMI_DESKTOP_DATA: desktop, OPENKUMI_FAKE_LOGIN_ITEM: `${tmp}/screen-login.json` })
+  const local = (method, url, body) => ask(LOCAL_PORT, home, method, url, body)
+  await showsBot(win, 'Kumi')
+  // Only a test image ever reaches the capture path. The image has twice as many pixels as the display.
+  await app.evaluate(({ BrowserWindow, desktopCapturer, nativeImage, screen }) => {
+    // Exercise hiding and restoring the chat without bringing the test app to the front.
+    const main = BrowserWindow.getAllWindows()[0]
+    let visible = true
+    main.isVisible = () => visible
+    main.hide = () => { visible = false }
+    main.show = () => { visible = true }
+    const display = screen.getPrimaryDisplay()
+    screen.getDisplayNearestPoint = () => display
+    const width = 2 * display.size.width
+    const height = 2 * display.size.height
+    const pixels = Buffer.alloc(width * height * 4, Buffer.from([248, 239, 234, 255]))
+    for (let y = 200; y < 600; y++) pixels.fill(255, (width * y + 200) * 4, (width * y + 840) * 4)
+    desktopCapturer.getSources = async () => visible ? [] : [{ display_id: String(display.id), thumbnail: nativeImage.createFromBitmap(pixels, { width, height }) }]
+  })
+  const bot = await local('POST', '/api/bots', { name: 'Looker', provider: 'mock' })
+  await win.evaluate(() => (location.hash = '/settings/chat'))
+  const shortcut = win.getByRole('combobox', { name: 'Global shortcut' })
+  assert.equal(await shortcut.inputValue(), process.platform === 'darwin' ? 'Alt+Space' : 'CommandOrControl+Shift+Space')
+  // A failed write must leave both the live shortcut and the saved preference alone.
+  fs.renameSync(`${desktop}/desktop.json`, `${desktop}/previous.json`)
+  fs.mkdirSync(`${desktop}/desktop.json`)
+  try {
+    const alert = win.waitForEvent('dialog', { timeout: 5000 })
+    const change = shortcut.selectOption('')
+    const dialog = await alert
+    assert.match(dialog.message(), /EISDIR|EPERM/)
+    await dialog.accept()
+    await change
+  } finally {
+    fs.rmdirSync(`${desktop}/desktop.json`)
+    fs.renameSync(`${desktop}/previous.json`, `${desktop}/desktop.json`)
+  }
+  await win.evaluate(() => window.openkumiDesktop.setLocal(true))
+  assert.equal(JSON.parse(fs.readFileSync(`${desktop}/desktop.json`, 'utf8')).screenKey, undefined)
+  await shortcut.selectOption('')
+  await until(() => JSON.parse(fs.readFileSync(`${desktop}/desktop.json`, 'utf8')).screenKey === '', 5000)
+  await win.evaluate((id) => (location.hash = `/${id}`), bot.id)
+  const composer = win.locator('.composer .composer-input')
+  await composer.fill('My unsent draft')
+  const launchPicker = async (open) => {
+    const [page] = await Promise.all([app.waitForEvent('window', { timeout: 8000 }), open()])
+    page.setDefaultTimeout(7500)
+    page.on('pageerror', (err) => console.error(err))
+    await page.locator('.screen-pick').waitFor()
+    return page
+  }
+  const button = (page, name) => page.getByRole('button', { name, exact: true })
+  const cancelled = await launchPicker(() => button(win, 'Ask about the screen').click())
+  // Neither another window nor a second read from this one can get the captured pixels.
+  for (const source of [win, cancelled]) assert.equal(await source.evaluate(() => window.openkumiDesktop.screen.snapshot().then(() => true, () => false)), false)
+  await cancelled.mouse.click(230, 160)
+  await cancelled.locator('.screen-input').waitFor()
+  const suggested = await cancelled.locator('.screen-area').boundingBox()
+  assert.deepEqual(suggested, { x: 100, y: 100, width: 320, height: 200 })
+  await cancelled.locator('.screen-pick').focus()
+  await cancelled.keyboard.press('ArrowRight')
+  await cancelled.keyboard.press('Shift+ArrowDown')
+  assert.deepEqual(await cancelled.locator('.screen-area').boundingBox(), { x: 112, y: 100, width: 320, height: 212 })
+  await cancelled.keyboard.press('Enter')
+  assert.ok(await cancelled.locator('.screen-input textarea').evaluate((node) => document.activeElement === node))
+  await cancelled.locator('.screen-area .se').click({ button: 'right' })
+  await cancelled.mouse.click(230, 160)
+  assert.deepEqual(await cancelled.locator('.screen-area').boundingBox(), suggested)
+  await cancelled.keyboard.type('Another area')
+  assert.equal(await cancelled.locator('.screen-input textarea').inputValue(), 'Another area')
+  await button(cancelled, 'Choose a bot').click()
+  await cancelled.locator('.screen-list').getByText('Kumi', { exact: true }).click()
+  await cancelled.locator('.screen-head strong', { hasText: 'Kumi' }).waitFor()
+  // Hold the microphone prompt open across the handoff and the closing of
+  // the picker. Even a regression must not launch a real microphone helper.
+  const dictation = !env.OPENKUMI_DICTATION_RECORDING && await win.evaluate(() => window.openkumiDesktop.dictation.available())
+  if (dictation) {
+    await app.evaluate(({ systemPreferences }) => {
+      globalThis.prompts = []
+      systemPreferences.getMediaAccessStatus = () => 'not-determined'
+      systemPreferences.askForMediaAccess = () => new Promise((resolve) => globalThis.prompts.push(resolve))
+      const cp = process.getBuiltinModule('node:child_process')
+      const spawn = cp.spawn
+      cp.spawn = (path, ...args) => {
+        if (!path.endsWith('/dictation')) return spawn(path, ...args)
+        globalThis.recorded = true
+        throw new Error('Unexpected dictation')
+      }
+    })
+    await button(win, 'Dictate').click()
+    await until(() => app.evaluate(() => globalThis.prompts.length === 1), 5000)
+    await cancelled.evaluate(() => { void window.openkumiDesktop.dictation.start().catch(() => {}) })
+    await until(() => app.evaluate(() => globalThis.prompts.length === 2), 5000)
+    await win.locator('.listening').waitFor({ state: 'detached', timeout: 5000 })
+  }
+  await cancelled.keyboard.down('Escape').catch(() => {})
+  await until(() => cancelled.isClosed(), 5000)
+  if (dictation) {
+    await app.evaluate(() => globalThis.prompts.forEach((allow) => allow(true)))
+    assert.equal(await app.evaluate(() => !!globalThis.recorded), false)
+  }
+  assert.ok(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()))
+
+  // The View menu remains available during dictation. It must not leave the
+  // microphone listening into a draft whose controls are now hidden.
+  if (dictation) {
+    await button(win, 'Dictate').click()
+    await until(() => app.evaluate(() => globalThis.prompts.length === 3), 5000)
+    // A late event from the previous session must not hide this one's controls.
+    await app.evaluate(({ BrowserWindow }) => {
+      const main = BrowserWindow.getAllWindows()[0].webContents
+      main.send('desktop:dictation', { type: 'handoff' }, 1)
+      main.send('desktop:dictation', { type: 'listening', locale: 'en-US' }, 2)
+    })
+    await win.locator('.listening .rec.on').waitFor({ timeout: 5000 })
+  }
+  const page = await launchPicker(() => app.evaluate(({ Menu }) => {
+    const item = Menu.getApplicationMenu().items.flatMap((i) => i.submenu?.items ?? []).find((i) => i.label === 'Ask about the screen…')
+    if (item?.enabled) item.click()
+  }))
+  if (dictation) {
+    await win.locator('.listening').waitFor({ state: 'detached', timeout: 5000 })
+    await app.evaluate(() => globalThis.prompts[2](true))
+    assert.equal(await app.evaluate(() => !!globalThis.recorded), false)
+  }
+  const shot = async (name) => {
+    if (process.env.OPENKUMI_TEST_SHOTS) await page.screenshot({ path: path.join(process.env.OPENKUMI_TEST_SHOTS, name + '.png') })
+  }
+  const drag = async (x, y, right, bottom) => {
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(right, bottom, { steps: 4 })
+    await page.mouse.up()
+  }
+  await drag(100, 100, 399, 280)
+  await page.locator('.screen-bots strong', { hasText: 'Looker' }).waitFor()
+  const handle = await page.locator('.screen-area .se').boundingBox()
+  await drag(handle.x + handle.width / 2, handle.y + handle.height / 2, 420, 300)
+  await page.keyboard.type('!seen')
+  const input = page.locator('.screen-input textarea')
+  assert.equal(await input.inputValue(), '!seen')
+  await button(page, 'Only this area').click()
+  const mark = await page.locator('.screen-mark canvas').boundingBox()
+  const draw = () => drag(mark.x + 0.25 * mark.width, mark.y + 0.25 * mark.height, mark.x + 0.75 * mark.width, mark.y + 0.75 * mark.height)
+  await draw()
+  await button(page, 'Undo').click()
+  assert.ok(await button(page, 'Undo').isDisabled())
+  await button(page, 'Hide').click()
+  await page.locator('.screen-mark').focus()
+  for (const key of ['Enter', 'ArrowRight', 'ArrowDown', 'Enter']) await page.keyboard.press(key)
+  assert.ok(await button(page, 'Undo').isEnabled())
+  await button(page, 'Undo').click()
+  await draw()
+  await button(page, 'Arrow').click()
+  await drag(mark.x + 10, mark.y + mark.height / 2, mark.x + mark.width - 10, mark.y + mark.height / 2)
+  await shot('review')
+  await button(page, 'Done').click()
+  assert.equal(await input.inputValue(), '!seen')
+  await shot('selection')
+  const files = `${dataOf(home)}/bots/${bot.id}/private/attachments/waiting`
+  assert.deepEqual(fs.existsSync(files) ? fs.readdirSync(files) : [], [])
+  await input.press('Enter')
+  await page.locator('.screen-answer', { hasText: 'Shown 1' }).waitFor()
+  await page.waitForFunction(() => window.innerWidth < 450 && window.innerHeight < 300)
+  await shot('answer')
+  assert.equal(await written(composer), 'My unsent draft')
+  const thread = (await local('GET', '/api/state')).threads.find((t) => t.botId === bot.id)
+  const url = `/api/threads/${thread.id}`
+  const messages = async () => (await local('GET', url)).items.filter((i) => i.data.type === 'message').map((i) => i.data)
+  const [first] = await messages()
+  assert.ok(first.screenAskId)
+  assert.equal(first.attachments.length, 1)
+  const file = await fetch(`http://127.0.0.1:${LOCAL_PORT}${url}/attachments/${first.attachments[0].id}`, { headers: { Authorization: `Bearer ${tokenOf(home)}` } })
+  const crop = await app.evaluate(({ nativeImage }, data) => {
+    const image = nativeImage.createFromBuffer(Buffer.from(data, 'base64'))
+    const bitmap = image.toBitmap()
+    const size = image.getSize()
+    const pixel = (x, y) => Array.from(bitmap.subarray(4 * (y * size.width + x), 4 * (y * size.width + x + 1)))
+    return { size, corner: pixel(2, 2), center: pixel(320, 200), arrow: pixel(90, 200) }
+  }, Buffer.from(await file.arrayBuffer()).toString('base64'))
+  assert.deepEqual(crop.size, { width: 640, height: 400 })
+  assert.deepEqual(crop.corner, [255, 255, 255, 255])
+  assert.deepEqual(crop.center, [19, 17, 16, 255])
+  assert.ok(crop.arrow[2] > 210 && crop.arrow[1] < 100)
+  // An ordinary queued message has the exact same text as the follow-up. Only
+  // the second reply can mention the first reply's transcript.
+  await local('POST', url + '/messages', { text: '!slow another request' })
+  await local('POST', url + '/messages', { text: '!sent' })
+  await input.fill('!sent')
+  await button(page, 'Send').click()
+  await page.getByText('Waiting for the bot…').waitFor()
+  assert.doesNotMatch(await page.locator('.screen-answer').innerText(), /Shown|another request/)
+  await until(async () => (await messages()).length >= 8, 12_000)
+  const [followUp, answer] = (await messages()).slice(-2)
+  assert.notEqual(followUp.screenAskId, first.screenAskId)
+  assert.equal(followUp.attachments?.length ?? 0, 0)
+  assert.match(answer.text, /assistant: user: !seen/)
+  await page.locator('.screen-answer', { hasText: 'assistant: user: !seen' }).waitFor()
+
+  // Another client stops an answer while it is being written.
+  await input.fill('!drip First ' + 'later '.repeat(60))
+  await input.press('Enter')
+  await page.locator('.screen-answer p', { hasText: 'First' }).waitFor()
+  await local('POST', url + '/stop', {})
+  await page.locator('.screen-answer [role=status]', { hasText: 'Stopped' }).waitFor()
+  assert.match(await page.locator('.screen-answer p').first().innerText(), /First/)
+
+  // A screen question must never count as an answer to a card in the main window.
+  await local('POST', url + '/messages', { text: '!tool ask_user {"questions":[{"question":"Who is joining you?"}]}' })
+  await win.locator('.scroller .questions.in-chat').waitFor()
+  await composer.fill('Still writing my answer')
+  await input.fill('Another question')
+  await page.getByText('Open the conversation to continue.').waitFor()
+  assert.ok(await button(page, 'Send').isDisabled())
+  const rejected = await local('POST', url + '/messages', { text: 'Sent while uploading', screenAskId: crypto.randomUUID() })
+  assert.match(rejected.error, /Finish answering/)
+  assert.equal(await written(composer), 'Still writing my answer')
+  const again = await launchPicker(() => button(page, 'New selection').click())
+  await again.keyboard.press('ArrowRight')
+  const before = await again.locator('.screen-area').boundingBox()
+  await again.keyboard.press('Shift+ArrowLeft')
+  await again.keyboard.press('Enter')
+  await again.locator('.screen-input textarea').waitFor()
+  assert.ok((await again.locator('.screen-area').boundingBox()).width < before.width)
+  // Taking the environment away dismisses its still.
+  await win.evaluate(() => window.openkumiDesktop.setLocal(false))
+  await until(() => again.isClosed(), 5000)
+  await app.close()
+  await until(async () => !(await up(LOCAL_PORT)), 15_000)
 })

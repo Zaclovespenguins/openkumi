@@ -7,7 +7,7 @@ import path from 'node:path'
 import { type SavedAddress, isServer, ordered, probe, verdict } from '@openkumi/client/addresses'
 import type { ServerLoginItem, ServerUpdate } from '@openkumi/shared'
 import { toldOfUpdate } from '@openkumi/shared/update'
-import type { EnvironmentReport } from '@openkumi/shared/desktop'
+import { SCREEN_KEYS, type EnvironmentReport, type ScreenKey } from '@openkumi/shared/desktop'
 import { type Language, isLanguage, t } from '@openkumi/shared/i18n'
 import { USER_DATA } from './paths.ts'
 
@@ -37,6 +37,7 @@ interface Config {
   language?: Language
   /** Whether to open at login was answered on this computer (loginItem.ts), so it is not asked again. */
   loginItemAsked?: boolean
+  screenKey?: ScreenKey
 }
 
 const FILE = path.join(USER_DATA, 'desktop.json')
@@ -55,7 +56,8 @@ function read(): Config {
     }
     if (saved.local && Array.isArray(saved.environments)) {
       const local = { enabled: !!saved.local.enabled, ...(typeof saved.local.person === 'string' ? { person: saved.local.person } : {}) }
-      return { local, environments: saved.environments.map(upgraded), current: saved.current ?? null, ...language, ...(saved.loginItemAsked === true ? { loginItemAsked: true } : {}) }
+      const shortcut = SCREEN_KEYS.includes(saved.screenKey) ? { screenKey: saved.screenKey } : {}
+      return { local, ...shortcut, environments: saved.environments.map(upgraded), current: saved.current ?? null, ...language, ...(saved.loginItemAsked === true ? { loginItemAsked: true } : {}) }
     }
   } catch {
     // First run: nothing chosen yet.
@@ -65,10 +67,10 @@ function read(): Config {
 
 export const config = read()
 
-export function save() {
+export function save(next = config) {
   fs.mkdirSync(path.dirname(FILE), { recursive: true })
   // It holds the access codes of other computers, so only the owner may read it.
-  fs.writeFileSync(FILE, JSON.stringify(config, null, 2) + '\n', { mode: 0o600 })
+  fs.writeFileSync(FILE, JSON.stringify(next, null, 2) + '\n', { mode: 0o600 })
   fs.chmodSync(FILE, 0o600)
 }
 

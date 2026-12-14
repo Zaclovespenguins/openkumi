@@ -2,6 +2,28 @@
 import type { Translations } from '@openkumi/shared/i18n'
 
 export const pt: Translations = {
+  // ScreenAsk.tsx, ScreenPicker.tsx
+  'Update OpenKumi on the computer running this bot to ask about your screen.': 'Para perguntar sobre a tela, atualize o OpenKumi no computador em que este bot está rodando.',
+  'Use the arrow keys to move. Press Enter to start and finish a mark.': 'Use as setas para mover o cursor. Pressione Enter para começar e terminar uma marcação.',
+  'Ask about the screen': 'Perguntar sobre a tela',
+  'Could not capture the screen.': 'Não foi possível capturar a tela.',
+  'Select a smaller area.': 'Selecione uma área menor.',
+  'Open the conversation to continue.': 'Abra a conversa para continuar.',
+  'Waiting for the bot…': 'Aguardando o bot…',
+  'New selection': 'Nova seleção',
+  'Ask a follow-up…': 'Pergunte mais…',
+  'Ask about this area…': 'Pergunte sobre esta área…',
+  'Review selection': 'Revisar seleção',
+  'Open conversation': 'Abrir conversa',
+  'Only this area': 'Só esta área',
+  'Arrow': 'Seta',
+  'Drag to draw an arrow.': 'Arraste para desenhar uma seta.',
+  'Drag to cover private details. The bot only gets the edited image.': 'Arraste para cobrir dados pessoais. O bot só recebe a imagem editada.',
+  'Click a section or drag an area': 'Clique em uma seção ou arraste para selecionar uma área',
+  'Global shortcut': 'Atalho global',
+  'This shortcut is unavailable. Pick another or use the View menu.': 'Este atalho não está disponível. Escolha outro ou use o menu Visualizar.',
+  'Select part of your screen in any app. Only the area you send goes to the bot.': 'Selecione parte da tela em qualquer app. O bot só recebe a área que você enviar.',
+
   // Chat.tsx
   'interrupted': 'interrompido',
   'failed': 'falhou',

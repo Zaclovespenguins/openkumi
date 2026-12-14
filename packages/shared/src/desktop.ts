@@ -148,7 +148,13 @@ export type ToServer =
   | { type: 'updated'; id: number }
   | { type: 'login-item'; item: LoginItem; id?: number; error?: string }
 
+export const SCREEN_KEYS = ['Alt+Space', 'CommandOrControl+Shift+Space', 'CommandOrControl+Shift+K', ''] as const
+export type ScreenKey = (typeof SCREEN_KEYS)[number]
+
 export interface DesktopState {
+  screenKey?: { key: ScreenKey; taken: boolean }
+  /** Only the temporary window that owns a single screen selection. */
+  screenAsk?: { botId: string }
   version: string
   /** Missing from older apps. */
   update?: AppUpdate
@@ -208,6 +214,14 @@ export interface Notice {
 
 /** What the window can ask of the app (see apps/desktop/src/preload.ts). */
 export interface DesktopBridge {
+  screen: {
+    open(botId?: string): Promise<void>
+    shortcut(key: ScreenKey): Promise<void>
+    snapshot(): Promise<Uint8Array>
+    ready(): void
+    float(x: number, y: number, width: number, height: number): void
+    chat(botId: string, threadId?: string): void
+  }
   /** The state as it was when the window loaded, so the first thing drawn is already right. */
   initial: DesktopState
   /** Called with the new state whenever it changes. Returns a function that stops the calls. */
@@ -328,8 +342,8 @@ export interface DesktopBridge {
    * not in front and taken back once it is no longer among them. Missing from older apps.
    */
   attention?(count: number, notices: Notice[]): Promise<void>
-  /** Called with the id of a notification the person clicked, once the window is in front again. Missing from older apps. */
-  onNotice?(listener: (id: string) => void): () => void
+  /** Opens a notification or a particular conversation from a floating reply. */
+  onNotice?(listener: (id: string, threadId?: string) => void): () => void
   /**
    * Called when the window's search is asked for: ⌘K (Ctrl+K) wherever the keyboard is in the
    * window, or Search… in the menu bar. Missing from older apps.
