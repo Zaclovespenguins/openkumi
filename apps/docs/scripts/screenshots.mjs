@@ -721,6 +721,35 @@ const SCENES = [
     await win.frameLocator('.artifact-viewer iframe').getByText('€104').waitFor()
     await shoot('artifact')
   }],
+  // Kumi's spending tracker, with this month's expenses entered in the app, and a new one being entered.
+  [['artifact-records', 'artifact-entry'], async () => {
+    await open(bots.kumi)
+    await win.locator('.composer .composer-input').fill('Build a personal finance tracker with a €1,200 monthly budget. Let me enter a description, amount, category and date for each expense.')
+    await win.keyboard.press('Meta+Enter')
+    const card = win.locator('.artifact-card').last()
+    await card.waitFor({ timeout: 30_000 })
+    await idle()
+    const page = (await state()).artifacts.find((a) => a.title === 'Monthly spending')
+    const today = new Date()
+    const day = (d) => new Date(today.getFullYear(), today.getMonth(), Math.min(d, today.getDate())).toLocaleDateString('en-CA')
+    const spent = [['Parking space', 95, 'Home', 1], ['Monthly transit pass', 58, 'Transport', 1], ['Electricity', 72, 'Home', 3],
+      ['Concert tickets', 85, 'Leisure', 6], ['Dinner with Sam', 48.5, 'Food', 8], ['Cinema', 23, 'Leisure', 10], ['Christmas lights', 24.99, 'Home', 11],
+      ['Train to Hamburg', 39.9, 'Transport', 12], ['Groceries', 64.2, 'Food', 13], ['Bakery', 6.8, 'Food', 14]]
+    for (const [i, [name, amount, category, d]] of spent.entries()) {
+      await api('POST', `/api/artifacts/${page.id}/records`, { revision: page.revision, version: i, collection: 'expenses', action: 'insert', values: { name, amount, category, date: day(d) } })
+    }
+    await click(card.getByRole('button', { name: 'Open artifact' }))
+    await win.frameLocator('.artifact-viewer iframe').getByText('Groceries').waitFor()
+    await shoot('artifact-records')
+    await click(win.locator('.records-trigger'))
+    const panel = win.locator('.record-panel')
+    await click(panel.getByRole('button', { name: 'New entry' }))
+    await panel.getByLabel('Description').fill('Christmas market')
+    await panel.getByLabel('Amount in EUR').fill('18.50')
+    await panel.locator('select').selectOption({ label: 'Leisure' })
+    await shoot('artifact-entry', { el: '.dialog', pad: 24 })
+    await win.keyboard.press('Escape')
+  }],
   [['call-button'], async () => {
     await open(bots.kumi)
     const call = win.getByRole('button', { name: `Call ${bots.kumi.name}` })
