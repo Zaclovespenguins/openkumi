@@ -211,6 +211,12 @@ async function answer(prompt) {
     })
     return 'I saved **Food this week** in Live artifacts. It checks for your latest Monday report every day.'
   }
+  // A tracker that keeps what the owner enters: the design the desktop tests use, with no entries of its own.
+  if (prompt.includes('personal finance tracker')) {
+    const { tracker } = await import('../../desktop/test/fixtures/expense-tracker.mjs')
+    await tool('save_artifact', tracker)
+    return 'I saved **Monthly spending** in Live artifacts. Choose **＋ Add expense** to enter a purchase: it is kept with the tracker, and I never see the amounts.'
+  }
   // Inbox needs a choice before it can answer the landlord, so it asks with a card of answers.
   if (prompt.includes('Answer the landlord')) {
     await tool('ask_user', {
