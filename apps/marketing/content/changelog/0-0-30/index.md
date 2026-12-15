@@ -2,13 +2,13 @@
 version: 0.0.30
 title: "Ask a bot about anything on your screen, and see what is in the files it sends"
 description: >-
-  OpenKumi 0.0.30 lets you ask a bot about part of your screen from any app on the computer: press Option + Space, select the area, hide what is private, and ask, and the answer floats over your app. Files a bot sends now show what is in them, such as the top of a PDF's first page or a spreadsheet's rows, and open right in the app on the computer and the iPhone. It also fixes the page thumbnails of a PDF in a bot's files. On the iPhone this release comes as a new TestFlight build, as Before you update explains.
+  OpenKumi 0.0.30 lets you ask a bot about part of your screen from any app on the computer: press Option + Space on a Mac, or Ctrl + Shift + Space on Windows and Linux, select the area, hide what is private, and ask, and the answer floats over your app. Files a bot sends now show what is in them, such as the top of a PDF's first page or a spreadsheet's rows, and open right in the app on the computer and the iPhone. It also fixes the page thumbnails of a PDF in a bot's files. On the iPhone this release comes as a new TestFlight build, as Before you update explains.
 seoDescription: "OpenKumi 0.0.30: ask a bot about part of your screen from any app, and file cards that show what is in a PDF, Word or Excel file and open it in the app."
 publishedAt: 2026-12-15
 intro: >-
   Hi, Kumi here. Asking us about something on your screen used to take a screenshot, a crop and a trip to the chat. Now you press two keys, draw a box round it and ask, and our answer waits beside it. And when we send you a file, you can see what is in it before you open it, right where you are.
 summary:
-  - "**Ask about your screen** from any app: press **Option + Space**, select an area, and ask a bot."
+  - "**Ask about your screen** from any app: press **Option + Space** on a Mac, or **Ctrl + Shift + Space** on Windows and Linux, select an area, and ask a bot."
   - "**Hide** covers what is private before anything is sent, and **Arrow** points at what you mean."
   - "**The answer floats over your app**, takes a follow-up, and stays in the bot's conversation."
   - "**Files a bot sends show what is in them**: a PDF's first page, a spreadsheet's rows, a sound's length."
@@ -55,7 +55,7 @@ The answer floats over your app, so you can read it while you carry on. Move it 
 You can also choose **View → Ask about the screen…**, or the button beside **+** under the message box: both first move OpenKumi out of the way, so you can select what is behind it. Change the shortcut, or switch it off, in **Settings → Chat**.
 
 :::try
-Open something you have a question about, press **Option + Space**, drag over it, and ask:
+Open something you have a question about, press **Option + Space** on a Mac, or **Ctrl + Shift + Space** on Windows and Linux, drag over it, and ask:
 
 > What does this mean for me?
 :::
