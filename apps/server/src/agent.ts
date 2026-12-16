@@ -22,7 +22,7 @@ import { getProvider, learnModels, makesPictures, modelName } from './providers/
 import type { ModelEvent, Steering } from './providers/types.ts'
 import { index as secretIndex } from './secrets.ts'
 import { settings, theirLanguage } from './settings.ts'
-import { superpowerIndex, superpowerNames } from './superpowers.ts'
+import { callLookupNames, superpowerIndex, superpowerNames } from './superpowers.ts'
 import { failed, modelSent, track, whereOf } from './telemetry.ts'
 import { count as countUsage } from './usage.ts'
 import { TIME_ZONE, finishRun, isMain } from './automations.ts'
@@ -160,6 +160,8 @@ function instructions(bot: Bot, thread: Thread, problems: Record<string, string>
     only_news: !!automation?.onlyNews,
     subagent: thread.kind === 'subagent',
     call,
+    // On a call: the superpowers it can still look something up in there (tools.ts onACall).
+    call_lookups: call ? callLookupNames(bot.id, problems).join(', ') : '',
     shared: sharedComputer(),
     channels: channelIndex(bot.id),
     channel_run: thread.kind === 'channel',
@@ -1069,8 +1071,13 @@ export function stop(threadId: string) {
 
 // ---- subagents
 
-/** Starts a subagent: the same bot, at work on a task of its own in a thread beneath this one. */
-export function spawnSubagent(parent: Thread, opts: { task: string; name: string; model?: string }): Thread {
+/**
+ * Starts a subagent: the same bot, at work on a task of its own in a thread beneath this one. `on`,
+ * when given, is what it runs on from start to end, as a run of an automation with a model of its
+ * own is (the quicker model a subagent started from a call is given: tools.ts onACall); otherwise
+ * it is on what the thread is on, or on `model`.
+ */
+export function spawnSubagent(parent: Thread, opts: { task: string; name: string; model?: string; on?: RunsOn }): Thread {
   const { maxDepth, maxSubagents } = settings()
   if (depthOf(parent) >= maxDepth) throw new Error('Subagents at this depth cannot spawn further subagents.')
   if (subagentsOf(parent).filter((c) => isRunning(c.id)).length >= maxSubagents) {
@@ -1083,9 +1090,9 @@ export function spawnSubagent(parent: Thread, opts: { task: string; name: string
     title: opts.name.slice(0, 60) || 'Subagent',
     // A run that was given a model of its own passes it on, so the work it hands out is done on that too.
     // A subagent given another model thinks as hard as that model does by itself: the run's level was chosen for the run's.
-    provider: parent.provider,
-    model: opts.model || (parent.provider ? parent.model : null),
-    effort: opts.model && opts.model !== parent.model ? null : parent.effort,
+    provider: opts.on?.provider ?? parent.provider,
+    model: opts.on?.model ?? (opts.model || (parent.provider ? parent.model : null)),
+    effort: opts.on ? opts.on.effort : opts.model && opts.model !== parent.model ? null : parent.effort,
   })
   postMessage(child.id, { source: 'parent', text: opts.task })
   return child

@@ -52,6 +52,7 @@
       "https://www.googleapis.com/auth/calendar.events"
     ]
   },
+  "call": { "tools": ["find_events"] },
   "actions": [
     { "id": "add", "name": "Add events", "about": "To the calendars it can change.", "default": "own" },
     { "id": "change", "name": "Change or move events", "about": "Times, places, notes and alerts.", "default": "ask" },

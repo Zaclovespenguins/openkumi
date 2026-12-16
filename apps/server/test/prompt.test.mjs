@@ -39,7 +39,7 @@ test('a mistake in the template is not passed over', () => {
 test('the master prompt OpenKumi comes with fills in for every kind of thread', () => {
   const fill = {
     bot_name: 'Travel', model: 'Claude Opus 5.5', today: 'Fri Nov 13 2026', other_bots: '- 🤖 Kumi (bot_id: kumi), the main assistant: Everyday questions\n- 🧳 Travel (bot_id: travel): Plans trips and books',
-    main: false, chat: true, proactive: false, can_message: true, automation: false, watch: false, hook: false, only_news: false, subagent: false, call: false, shared: false, own_tools: false, makes_pictures: false, rules: '', time_zone: 'Europe/Berlin',
+    main: false, chat: true, proactive: false, can_message: true, automation: false, watch: false, hook: false, only_news: false, subagent: false, call: false, call_lookups: '', shared: false, own_tools: false, makes_pictures: false, rules: '', time_zone: 'Europe/Berlin',
     instructions_limit: '12000', agents_md: '', memory: '', superpowers: '', secrets: '', automation_title: '', by_user: false, by_you: false,
     by_other: false, automation_author: '', automation_gone: true, unwatched: false, channels: '', channel_run: false, channel_name: '', language: '',
   }
@@ -101,6 +101,12 @@ test('the master prompt OpenKumi comes with fills in for every kind of thread', 
   // It says what the user wants of what it passes on, and knows that what it says on passing it on is not read out.
   assert.match(masterPrompt({ ...fill, call: true }), /say with on_call what the user wants of it: "answer" when they asked something[^\n]*"done" when they only asked for something to be done/)
   assert.match(masterPrompt({ ...fill, call: true }), /Your voice has already told the user it is on it, so what you write in a turn in which you pass work on is not said on the call\. What the user must hear now, a question you need answered before the work can go on, or that something did not work, have your voice put to them with say_on_call\./)
+  // Without a superpower to look something up in on a call, it has none of them; with one, it looks up itself what those tools can tell, and passes on any change.
+  assert.match(masterPrompt({ ...fill, call: true }), /none of your others: no files, no memory, no browser, no web, no superpowers\.\n- What fits another bot/)
+  assert.doesNotMatch(masterPrompt({ ...fill, call: true }), /look something up, in|what you looked up just now/)
+  const looks = masterPrompt({ ...fill, call: true, call_lookups: 'Todoist, Google Calendar' })
+  assert.match(looks, /none of your others: no files, no memory, no browser, no web, and of your superpowers only a few tools that look something up, in Todoist, Google Calendar\.\n- What one of those tools can tell [^\n]*look up yourself and answer at once, without reading the superpower's instructions first[^\n]*Whatever is to be added, changed, completed or deleted is passed on as below[^\n]*When a look fails, or takes too long, pass it on to a subagent, and do not try it again\. When you also pass work on in the same turn, what you looked up is not said unless you have your voice say it with say_on_call\.\n- What fits another bot/)
+  assert.match(looks, /from what is in front of you, or from what you looked up just now\. [\s\S]*is not said on the call; what you write in one in which you only looked something up is said\. What the user must hear now/)
   // How a bot reaches the others depends on where it is, and on whether the owner lets bots message each other.
   assert.match(told, /To give one of them something to do, or to tell it something, call message_bot with its bot_id\.[\s\S]*A message from another bot arrives as a <bot_message>\./)
   assert.match(masterPrompt({ ...fill, can_message: false }), /books\nMessages between bots are switched off, so you cannot pass work to them\./)

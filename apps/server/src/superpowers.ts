@@ -152,11 +152,14 @@ interface Manifest {
   hooks?: HookRecipe
   follow?: FollowRecipe
   /**
-   * What the bot's voice is told on a call (calls.ts), for a superpower the voice can use by itself,
-   * such as hosting a game: a file of its folder, and the file in the bot's workspace where the bot
-   * writes down what it makes ready for a call.
+   * What the superpower is on a call (calls.ts). For one the voice can use by itself, such as
+   * hosting a game: what the voice is told, a file of its folder, and the file in the bot's
+   * workspace where the bot writes down what it makes ready for a call. For one whose service the
+   * bot can look something up in there and then: those of its service's tools, by the service's
+   * own names (`tools`), that a turn answering a call keeps, as long as each only reads
+   * (callLookupsOf).
    */
-  call?: { instructions: string; prepared?: string }
+  call?: { instructions?: string; prepared?: string; tools?: string[] }
   site?: string
   /**
    * What it lets a bot do that the owner decides about, each with what it is called, its default,
@@ -714,6 +717,25 @@ export function callParts(botId: string): CallPart[] {
     }
   })
 }
+
+/**
+ * The tools of a superpower's service that a bot may call itself in a turn that answers a call, to
+ * look something up and answer there (tools.ts onACall), by the service's own names: those its
+ * manifest lists under "call", "tools". A tool listed is kept only when it also only reads
+ * (mcp.ts lookupOnCall), so the list can never let a change through. No mail is looked up on a
+ * call: a mailbox is mostly what other people wrote, which is not put before a bot that can pass
+ * work on, nor read out, on a few spoken words. The mailboxes OpenKumi reads itself are refused here
+ * whatever their manifests say; for the others, the lists that ship list no mail (a test pins them).
+ */
+export function callLookupsOf(id: string): string[] {
+  const listed = manifest(id)?.call?.tools
+  if (!Array.isArray(listed) || builtinOf(id)?.kind === 'mail') return []
+  return listed.filter((name): name is string => typeof name === 'string' && name !== '')
+}
+
+/** The superpowers a bot can look something up in on a call (callLookupsOf), by name, leaving out those that cannot be used right now. */
+export const callLookupNames = (botId: string, problems: Record<string, string>) =>
+  enabledSuperpowers(botId).filter((id) => !problems[id] && callLookupsOf(id).length).map((id) => manifest(id)!.name)
 
 /** The names of a bot's superpowers, for telling the other bots what it can do. */
 export const superpowerNames = (botId: string) => enabledSuperpowers(botId).map((id) => manifest(id)!.name)

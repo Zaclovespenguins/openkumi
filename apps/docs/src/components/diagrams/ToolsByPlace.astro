@@ -25,7 +25,7 @@ const rows: { tools: string; cells: Cell[] }[] = [
   { tools: 'browser', cells: ['y', 'y', 'y', 'y', 'n'] },
   { tools: 'browser_ask_user', cells: ['y', 'y', 'y', 'n', 'n'] },
   { tools: 'web_fetch, web search', cells: ['y', 'y', 'y', 'y', 'n'] },
-  { tools: 'superpower tools', cells: ['y', 'y', 'y', 'y', 'n'] },
+  { tools: 'superpower tools', cells: ['y', 'y', 'y', 'y', 9] },
   { tools: 'activate_superpower, deactivate_…', cells: [8, 'n', 'n', 'n', 'n'] },
   { tools: 'save_secret', cells: ['y', 'y', 'y', 'y', 'n'] },
   { tools: 'ask_secret, ask_login', cells: ['y', 'y', 'n', 'n', 'n'] },
@@ -42,6 +42,7 @@ const notes = [
   'only a bot that is in a channel',
   'such a bot, to read and to take copies, not to post',
   'a card only you answer, on your word; the main assistant for any bot',
+  'only a few that only read, where the superpower lists them for calls',
 ]
 const LEFT = 196
 const col = (i: number) => LEFT + 18 + i * 94 + 47

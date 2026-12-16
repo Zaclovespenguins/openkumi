@@ -48,6 +48,13 @@
   "mcp": {
     "url": "https://ai.todoist.net/mcp"
   },
+  "call": {
+    "tools": [
+      "find-tasks-by-date",
+      "find-tasks",
+      "find-projects"
+    ]
+  },
   "site": "https://todoist.com/",
   "actions": [
     {

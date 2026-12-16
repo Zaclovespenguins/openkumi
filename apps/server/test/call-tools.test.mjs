@@ -37,7 +37,7 @@ test('on a call a bot only passes work on, and an automation that starts on a wa
   const passed = (what) => passedOnAt(what) >= since
   // What a turn on a call passes on is noted with the conversation it was passed on from.
   const conversation = db.createThread({ botId: 'bot' })
-  const ctx = { thread: conversation }
+  const ctx = { thread: conversation, signal: new AbortController().signal }
 
   const automation = (id, trigger) =>
     db.saveAutomation({ id, botId: 'bot', title: id, prompt: 'p', trigger, enabled: false, createdBy: 'bot', nextRunAt: null, lastRunAt: null, lastStatus: null, lastError: null, lastThreadId: null, lastCheck: null, createdAt: 1, updatedAt: 1 })
@@ -78,7 +78,7 @@ test('on a call a bot only passes work on, and an automation that starts on a wa
 test('on a call, what is passed on to be done in the background says what the user wants of it: an answer, or only that it was done', async () => {
   const ran = []
   const conversation = db.createThread({ botId: 'bot' })
-  const ctx = { thread: conversation }
+  const ctx = { thread: conversation, signal: new AbortController().signal }
   const tool = (name) => ({
     name,
     description: '',
