@@ -15,6 +15,8 @@ import * as ws from '../workspace.ts'
 const worker = path.join(import.meta.dirname, 'worker.mjs')
 const maxEntries = 500
 const maxBytes = 20_000_000
+// just-bash transfers each Python file in one fixed-size shared buffer.
+const maxFileBytes = 8 * 1024 * 1024
 
 /** Only Electron needs files alongside its executable. Never grant the entire bin directory. */
 function runtimeFiles(node: ReturnType<typeof nodeProgram>): string[] {
@@ -68,7 +70,8 @@ function copyInputs(botId: string, paths: string[], scratch: string) {
     } else {
       if (!stat.isFile() || stat.nlink !== 1) throw new Error('Shell can only copy ordinary files without links.')
       if (stat.size > remaining) throw new Error('Give Shell at most 20 MB of inputs.')
-      const data = readMade(path.dirname(file), file, remaining)
+      if (stat.size > maxFileBytes) throw new Error(`Shell accepts files up to 8 MiB each. Split ${rel} into smaller files.`)
+      const data = readMade(path.dirname(file), file, Math.min(remaining, maxFileBytes))
       if (inFile(botId, rel, data)) throw new Error('An input contains a saved secret.')
       remaining -= data.length
       fs.writeFileSync(path.join(scratch, 'input-' + inputs.length), data, { flag: 'wx' })
@@ -92,7 +95,7 @@ function save(botId: string, scratch: string, files: string[]) {
     for (const [i, name] of files.entries()) {
       if (typeof name !== 'string' || !name || name.split('/').some((part) => part.startsWith('.'))) throw new Error('Use visible file and folder names under out/.')
       checked(botId, folder + '/' + name)
-      const data = readMade(scratch, path.join(scratch, 'output-' + i), remaining)
+      const data = readMade(scratch, path.join(scratch, 'output-' + i), Math.min(remaining, maxFileBytes))
       if (inFile(botId, name, data)) throw new Error('An output contains a saved secret.')
       remaining -= data.length
       const file = path.join(staging, name)
@@ -103,6 +106,9 @@ function save(botId: string, scratch: string, files: string[]) {
     checkParents(botId, folder)
     if (fs.lstatSync(target, { throwIfNoEntry: false })) throw new Error('The output folder is already taken.')
     fs.renameSync(staging, target)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new Error('Output names conflict on this computer. Use distinct names even when ignoring case.')
+    throw error
   } finally {
     fs.rmSync(staging, { recursive: true, force: true })
   }
@@ -125,7 +131,7 @@ async function execute(botId: string, command: string, paths: string[], timeoutM
     })
     signal.throwIfAborted()
     const kit = fs.realpathSync(installed)
-    fs.writeFileSync(path.join(scratch, 'job.json'), JSON.stringify({ command, inputs, kit, timeoutMs, maxEntries, maxBytes }))
+    fs.writeFileSync(path.join(scratch, 'job.json'), JSON.stringify({ command, inputs, kit, timeoutMs, maxEntries, maxBytes, maxFileBytes }))
     const node = nodeProgram()
     // The JS heap and WebAssembly memory are separate. 4,096 WASM pages are 256 MiB.
     const result = await runBoxed(node.exe, ['--max-old-space-size=256', '--wasm-max-mem-pages=4096', worker], {
@@ -154,12 +160,13 @@ async function execute(botId: string, command: string, paths: string[], timeoutM
 export const runCommand: Tool = {
   name: 'run_command',
   description: 'Run a Bash-compatible script offline in a fresh virtual filesystem with Python 3, jq and sqlite3. No host commands, installs or network. ' +
-    'Only the requested copies under files/ are present. Write new results in out/ to save them in a fresh workspace folder on exit 0. All other changes disappear.',
+    'Only the requested copies under files/ are present. Write new results in out/ to save them in a fresh workspace folder on exit 0. All other changes disappear. ' +
+    'Up to 8 MiB per file, 500 entries and 20 MB total each way.',
   parameters: {
     type: 'object',
     properties: {
       command: { type: 'string', description: 'Shell script, including pipelines or Python heredocs.', maxLength: 32_000 },
-      inputs: { type: 'array', items: { type: 'string' }, maxItems: maxEntries, description: 'Workspace files or folders to copy at the same relative paths, e.g. ["files/sales.csv"]. Up to 500 entries and 20 MB each way.' },
+      inputs: { type: 'array', items: { type: 'string' }, maxItems: maxEntries, description: 'Workspace files or folders to copy at the same relative paths, e.g. ["files/sales.csv"].' },
       timeout_seconds: { type: 'integer', minimum: 1, maximum: 60, description: 'Time limit in seconds, default 30.' },
     },
     required: ['command'],

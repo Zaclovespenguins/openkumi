@@ -159,6 +159,38 @@ sqlite3 :memory: "select 3+4;"` })
   assert.match(await call({ command: 'python3 -c "print(\'a\' * 20000)"' }), /output truncated/)
 })
 
+test('CSV tools can process 50,000 rows and pipe or redirect more than 1 MB', { skip }, async () => {
+  await setSuperpower(bot.id, 'shell', true)
+  const csv = 'Berlin,3,2026-01-01,delivered\n'.repeat(50_000)
+  ws.write(bot.id, 'files/bulk.csv', csv)
+  const result = await call({ inputs: ['files/bulk.csv'], command: `set -e -o pipefail
+cat files/bulk.csv | wc -l
+sort files/bulk.csv > out/sorted.csv
+awk -F, '{s+=$2} END {print s}' files/bulk.csv
+cut -d, -f1 files/bulk.csv | sort | uniq -c` })
+  assert.match(result, /^Exit 0\.[\s\S]*50000\s+150000\s+50000 Berlin/, result)
+  assert.equal(fs.readFileSync(file(result.match(/files\/shell-\w+\/sorted.csv/)[0]), 'utf8'), csv)
+})
+
+test('Python can copy a full 8 MiB file and an oversized write cannot silently publish a partial file', { skip }, async () => {
+  await setSuperpower(bot.id, 'shell', true)
+  const bytes = Buffer.alloc(8 * 1024 * 1024, 97)
+  const input = 'files/boundary.bin'
+  fs.writeFileSync(file(input), bytes)
+  const result = await call({ inputs: [input], command: `python3 -c "open('out/copy', 'wb').write(open('files/boundary.bin', 'rb').read())"` })
+  assert.match(result, /^Exit 0\./, result)
+  assert.deepEqual(fs.readFileSync(file(result.match(/files\/shell-\w+\/copy/)[0])), bytes)
+  const before = fs.readdirSync(file('files'))
+  const appended = await call({ inputs: [input], command: 'cp files/boundary.bin out/big; echo x >> out/big' })
+  assert.match(appended, /^Error: .*8 MiB/, appended)
+  // With the interpreter defaults Python can ignore the failed flush at close and exit 0.
+  const oversized = await call({ command: `echo ok > out/first; python3 -c "open('out/bad', 'wb').write(b'x' * 8388609)" 2>/dev/null`, timeout_seconds: 4 })
+  assert.match(oversized, /^Error:/, oversized)
+  assert.deepEqual(fs.readdirSync(file('files')), before)
+  fs.appendFileSync(file(input), 'x')
+  assert.match(await call({ inputs: [input], command: 'true' }), /8 MiB/)
+})
+
 test('the example from the bot instructions works and its result can be shown in chat', { skip }, async () => {
   await setSuperpower(bot.id, 'shell', true)
   ws.write(bot.id, 'files/orders.csv', 'city,amount\nBerlin,5\nLondon,6\nBerlin,8\n')

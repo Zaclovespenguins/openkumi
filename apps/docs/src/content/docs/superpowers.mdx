@@ -397,7 +397,8 @@ a command in the conversation to see the script and its output.
 
 Each command starts with copies of the files or folders the bot selects under `files/`.
 Only files the script puts in `out/` are saved, in a new folder under `files/`. The originals
-stay intact. Each run can take in and save up to 500 entries and 20 MB each way.
+stay intact. Each file can be up to 8 MiB. Each run can take in and save up to 500 entries
+and 20 MB each way.
 
 The bot can run commands without asking each time. The default time limit is 30 seconds and
 the longest a bot can request is one minute. Stop the turn or switch Shell off to cancel the

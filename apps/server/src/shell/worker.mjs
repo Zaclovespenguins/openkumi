@@ -18,7 +18,18 @@ const bash = new Bash({
     maxFileSystemBytes: 96_000_000,
     maxArchiveBytes: 64_000_000,
     maxArchiveEntries: 2000,
-    maxOutputSize: 1_000_000,
+    // This also sets Python's maximum file length. Larger writes can otherwise fail
+    // only at close, when Python can ignore the error and exit 0 with an empty file.
+    maxStringLength: job.maxFileBytes,
+    // Pipes and redirects use this budget too. Clip only the final reply below.
+    maxOutputSize: job.maxBytes,
+    // Several commands count each CSV row as at least one iteration.
+    maxLoopIterations: 100_000,
+    maxCommandCount: 200_000,
+    maxAwkIterations: 100_000,
+    maxSedIterations: 100_000,
+    maxJqIterations: 1_000_000,
+    maxWorkUnits: 5_000_000,
   },
 })
 
@@ -48,6 +59,7 @@ async function run() {
       else {
         if (!stat.isFile || stat.isSymbolicLink) throw new Error('Only regular files can be saved from out/.')
         const data = await vfs.readFileBuffer(file)
+        if (data.length > job.maxFileBytes) throw new Error('Keep each output file at or below 8 MiB.')
         if ((bytes += data.length) > job.maxBytes) throw new Error('Output files exceed the size limit.')
         fs.writeFileSync('output-' + files.length, data, { flag: 'wx' })
         files.push(rel.slice(1))
