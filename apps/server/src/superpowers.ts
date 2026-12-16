@@ -760,7 +760,8 @@ export function moveToSuperpowers() {
     try {
       for (const name of fs.readdirSync(path.join(dir, 'skills'))) had.add(name)
     } catch {}
-    const carried = [...had].filter((id) => manifest(id))
+    // A legacy skill or connection named "shell" was never consent to run scripts.
+    const carried = [...had].filter((id) => id !== 'shell' && manifest(id))
     if (carried.length) record(botId, [...enabledSuperpowers(botId), ...carried])
     // The skills folder only ever held links into the catalog, never the bot's own files.
     for (const old of ['skills', 'mcp.json', 'plugins.json']) fs.rmSync(path.join(dir, old), { recursive: true, force: true })

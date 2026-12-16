@@ -72,10 +72,13 @@ jobs:
           node-version: 26
           cache: npm
       - run: npm ci
-      # What boxes in Video Studio's programs on Linux (apps/server/src/video/sandbox.ts).
+      # What boxes in Shell and Video Studio on Linux (apps/server/src/video/sandbox.ts).
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap
       - run: npm run typecheck
       - run: npm run test -w @openkumi/server
+        env:
+          OPENKUMI_SHELL_E2E: '1'
+          OPENKUMI_REQUIRE_BOX: '1'
       - run: npm run test -w @openkumi/client
 
   # Video Studio with its real programs, downloaded from where their makers publish

@@ -49,11 +49,12 @@ or use your own MCP servers, so keep them asking if bots run on Antigravity.
 
 ## What macOS's sandbox does not cover
 
-The programs in [Video Studio](/security/bots/#programs-it-runs) run boxed in by the
+The programs in [Video Studio](/security/bots/#programs-it-runs) and [Shell](/superpowers/#shell) run boxed in by the
 system, but on a Mac the box has no say over one thing: a program running code of its own choosing
 can read the command lines and environment of your other programs, as any program of yours can.
 The box runs fixed programs including ffmpeg, the speech engine, the renderers and their
-browser. A video project runs its own code in that browser. Reaching another program's
+browser, and Shell's interpreter. A video project runs its own code in that browser.
+Shell scripts run in a virtual filesystem and Python runs in WebAssembly. Reaching another program's
 environment would require a flaw in one of those programs. A render reaches only its own two ports of the computer, so not OpenKumi,
 where the addresses on those command lines lead. Keep secrets out of the command lines and environment of programs you leave
 running if bots on a Mac use these superpowers. On Linux, bubblewrap gives the box processes of its

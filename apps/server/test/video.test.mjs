@@ -284,7 +284,7 @@ test('a downloaded program is taken out of its ZIP archive, and a package is fet
   assert.ok(!fitsHere({ os: ['!win32'] }, 'win32', 'x64', glibc), 'one that leaves a system out')
   assert.ok(fitsHere({ os: ['!win32'] }, 'darwin', 'arm64', glibc))
 
-  for (const kit of ['remotion', 'hyperframes', 'voice']) {
+  for (const kit of ['remotion', 'hyperframes', 'voice', 'shell']) {
     const lock = JSON.parse(fs.readFileSync(`src/video/${kit}-kit.lock.json`, 'utf8'))
     const spec = JSON.parse(fs.readFileSync(`src/video/${kit}-kit.json`, 'utf8'))
     assert.deepEqual(lock.packages[''].dependencies, spec.dependencies)

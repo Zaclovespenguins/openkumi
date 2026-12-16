@@ -1,8 +1,6 @@
-// Running one boxed program for a bot's tool (sandbox.ts): in a folder of its own, which is the
-// only place it can write and which is cleared after; two at a time on this computer, since each
-// takes every core it can, and one render at a time;
-// stopped when the bot's turn is, or when it runs too long. What it made reaches the workspace
-// only through publish(), which takes nothing on the run's word.
+// Each boxed program runs in a folder of its own, cleared after the run. At most two programs
+// run at a time, including at most one render. They stop with the bot's turn or at their time
+// limit. The server checks files before publishing them or reading them back for Shell.
 import { spawn } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
@@ -54,14 +52,14 @@ const programs = new Turns(2)
 const renders = new Turns(1)
 
 /** A folder for one run, the only one its program can write to. Those a server that stopped left behind are cleared. */
-export function runFolder(): string {
+export function runFolder(prefix: 'video-' | 'shell-' = 'video-'): string {
   const root = path.join(HOME, 'tmp')
   fs.mkdirSync(root, { recursive: true })
   for (const name of fs.readdirSync(root)) {
     const at = path.join(root, name)
-    if (name.startsWith('video-') && Date.now() - fs.statSync(at).mtimeMs > 24 * 3600_000) fs.rmSync(at, { recursive: true, force: true })
+    if (name.startsWith(prefix) && Date.now() - fs.statSync(at).mtimeMs > 24 * 3600_000) fs.rmSync(at, { recursive: true, force: true })
   }
-  return fs.mkdtempSync(path.join(root, 'video-'))
+  return fs.mkdtempSync(path.join(root, prefix))
 }
 
 export interface Ran {
@@ -182,10 +180,11 @@ const ownFile = (fd: number) => {
 const OPEN_MADE = fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK
 
 /** What is in a file a run made, read without following a link put in its place. */
-export function readMade(out: string, file: string): Buffer {
+export function readMade(out: string, file: string, limit = Infinity): Buffer {
   const fd = fs.openSync(madeIn(out, file), OPEN_MADE)
   try {
     if (!ownFile(fd)) throw new Error('The run did not make the file it said it made.')
+    if (fs.fstatSync(fd).size > limit) throw new Error('The run exceeded the file size limit.')
     return fs.readFileSync(fd)
   } finally {
     fs.closeSync(fd)

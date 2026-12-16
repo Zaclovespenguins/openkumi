@@ -1753,8 +1753,8 @@ test('superpowers: one is switched on for one bot, which is told of it and reads
     't3-code', 'ticktick', 'tldv', 'todoist', 'transcriptapi', 'trello', 'typefully', 'typeform', 'webflow', 'withings', 'wix', 'you-com', 'youtube', 'zapier',
   ]
   const knowHow = ['competitors', 'exchange-rates', 'game-night', 'holidays', 'landing-pages', 'launch', 'seo', 'social-posts', 'watch-a-page', 'weather']
-  // Those that run a program OpenKumi downloads for them (video.test.mjs).
-  const programs = ['video-studio']
+  // Those that run a program OpenKumi downloads for them.
+  const programs = ['shell', 'video-studio']
   assert.deepEqual(Object.keys(all), [...shipped, ...knowHow, ...programs, 'field-guide'].sort(), 'by name, apps, know-how and programs together')
   // Grouped by what they are for, in the catalog's order, the same one in as many groups as fit; the tests' own group comes last.
   assert.deepEqual((await api('GET', '/api/state')).superpowerCategories, ['Productivity', 'Work', 'Creative', 'Marketing', 'Travel', 'Everyday', 'Home', 'Fun', 'Tests'])

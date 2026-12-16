@@ -45,6 +45,8 @@ AI search, Social posts, Launch, Landing pages, Competitors, Game night. These u
 reaches with `web_fetch`, or show it how to use its own browser, files, pages and automations for a
 kind of job.
 
+[**Shell**](#shell) lets a bot run scripts offline on copies of its working files.
+
 [**Video Studio**](#video-studio) gives a bot local video tools in one activation, with nothing
 to sign in to. OpenKumi downloads each when the bot first needs it. The system boxes each run in.
 
@@ -387,6 +389,26 @@ do that in YouTube Studio. With **When a comment arrives** on the superpower's p
 by itself when a new comment comes in. On the phone, the cards play the video and can be answered,
 and the settings are on the superpower's page.
 
+## Shell
+
+Turn on **Shell** for a bot and try “Compare these two CSVs and put the new customers in a
+separate file.” The bot can use Bash-style pipelines, Python 3 and SQLite. On desktop, expand
+a command in the conversation to see the script and its output.
+
+Each command starts with copies of the files or folders the bot selects under `files/`.
+Only files the script puts in `out/` are saved, in a new folder under `files/`. The originals
+stay intact. Each run can take in and save up to 500 entries and 20 MB each way.
+
+The bot can run commands without asking each time. The default time limit is 30 seconds and
+the longest a bot can request is one minute. Stop the turn or switch Shell off to cancel the
+command. A cancelled or failed run saves nothing.
+
+The computer running the bot needs macOS or Linux with a working sandbox (on Linux,
+bubblewrap). OpenKumi downloads and verifies the interpreter and bundled Python from npm on
+first use. Commands run offline in a virtual filesystem. They cannot install packages or use
+your computer's programs. The bot retains its other tools and the text the command prints
+becomes part of the conversation. See [What a bot can reach](/security/bots/#commands-and-server-access).
+
 ## Video Studio
 
 Activate **Video Studio** once for a bot to make videos and edit existing ones. Try asking it
@@ -464,8 +486,8 @@ follow it until it's done and tell you what it did.
 - **How long.** T3 Code ends the sign-in after 30 days, and the bot asks to be signed in again. It
   is listed under **Settings → Sharing & access** in T3 Code, where you can end it sooner.
 
-A bot still cannot run code. The agents it starts in T3 Code can, as far as the mode you picked
-lets them, so pick the lowest mode that does the job.
+The agents a bot starts in T3 Code can run code within the mode you picked, so pick the lowest
+mode that does the job. These permissions are independent of [Shell](#shell).
 
 ## Canva
 
@@ -648,7 +670,7 @@ is what services that go by IndieAuth, such as Home Assistant, expect.
 reads is always there; any other tool of a superpower that has actions is asked about each time. Apple Calendar and iCloud Mail have `builtin` instead of `mcp` (OpenKumi speaks to the
 service itself, and its tools say which action each call is) and `password`, which describes the
 app-specific password they are activated with. Video Studio lists `ffmpeg`, `remotion` and `hyperframes` in
-`kits`. Its tools are OpenKumi's own (`apps/server/src/video/`).
+`kits`. Shell lists `shell`. OpenKumi provides the tools for these kits.
 
 <Aside type="caution" title="A superpower acts as the bot">
   A superpower's instructions are followed with the bot's own browser and accounts, so each is

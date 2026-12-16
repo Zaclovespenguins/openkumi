@@ -1516,7 +1516,7 @@ test('superpowers: browse them, open one, activate it for one bot here or in the
     assert.deepEqual(await group('Home'), ['Home Assistant', 'Homey'])
     assert.deepEqual(await group('Work'), [
       'Apify', 'Apollo.io', 'Atlassian', 'Attio', 'Calendly', 'ClickUp', 'Cloudflare', 'Cloudinary', 'Competitors', 'Email', 'Fathom', 'folk', 'Gmail', 'Google Search Console', 'Granola',
-      'Help Scout', 'iCloud Mail', 'Intercom', 'Jotform', 'Linear', 'Miro', 'Netlify', 'Notion', 'Otter.ai', 'PandaDoc', 'Plaud', 'PostHog', 'Sentry', 'Sunsama', 'Supabase',
+      'Help Scout', 'iCloud Mail', 'Intercom', 'Jotform', 'Linear', 'Miro', 'Netlify', 'Notion', 'Otter.ai', 'PandaDoc', 'Plaud', 'PostHog', 'Sentry', 'Shell', 'Sunsama', 'Supabase',
       'Superhuman Mail', 'T3 Code', 'tl;dv', 'TranscriptAPI', 'Trello', 'Typeform', 'You.com', 'Zapier',
     ])
     assert.deepEqual(await group('Travel'), ['Exchange rates', 'Holidays', 'Weather'])

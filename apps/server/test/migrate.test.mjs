@@ -177,7 +177,8 @@ test('skills, connections and plugins become superpowers: what a bot had that is
     fs.mkdirSync(path.join(one, 'skills'))
     for (const name of ['deep-research', 'linear']) fs.symlinkSync(path.join('..', '..', '..', 'skills', name), path.join(one, 'skills', name))
     fs.writeFileSync(path.join(one, 'private', 'mcp', 'notion.json'), '{}')
-    const two = bot('two', {})
+    // A name shared with a former connection must not activate Shell.
+    const two = bot('two', { 'mcp.json': { enabled: ['shell'] } })
 
     for (const run of [1, 2]) {
       const state = await withServer(home, (get) => get('/api/state'))

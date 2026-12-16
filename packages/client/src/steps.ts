@@ -29,6 +29,7 @@ export function describe(call: { name: string; arguments: string }): string {
     case 'browser_scroll': return t('{direction, select, up {Scroll up} down {Scroll down} other {Scroll {direction}}}', { direction: String(a.direction ?? '') })
     case 'browser_back': return t('Go back')
     case 'browser_read': return t('Read the page')
+    case 'run_command': return t('Run a command in the sandbox')
     case 'browser_eval': return t('Run a script in the page')
     // An address may name a secret where its value goes; what is said of it stops before that.
     case 'web_fetch': {

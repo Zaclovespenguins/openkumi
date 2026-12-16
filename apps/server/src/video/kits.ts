@@ -1,4 +1,4 @@
-// Video Studio downloads pinned tools on first use. Both renderers share the same
+// Video Studio and Shell download pinned tools on first use. Both renderers share the same
 // Chrome Headless Shell. Each voice and the speech engine are cached independently.
 // A download is verified before extraction, and installed by an atomic rename.
 import { execFile } from 'node:child_process'
@@ -12,7 +12,8 @@ import type { VideoBackend } from '@openkumi/shared'
 import { TOOLS } from '../config.ts'
 import { problem } from './sandbox.ts'
 
-export type Kit = 'ffmpeg' | VideoBackend
+export type Kit = 'ffmpeg' | 'shell' | VideoBackend
+const renderer = (kit: Kit): kit is VideoBackend => kit === 'remotion' || kit === 'hyperframes'
 export const videoBackends = () => (['remotion', 'hyperframes'] as const).filter((kit) => !kitProblem(kit))
 
 const FFMPEG_SITE = 'https://ffmpeg.martin-riedl.de/download/'
@@ -36,9 +37,9 @@ const kitFile = (name: string, suffix = '.json') => path.join(import.meta.dirnam
 const version = (name: string, pkg: string): string => JSON.parse(fs.readFileSync(kitFile(name), 'utf8')).dependencies[pkg]
 export const REMOTION_VERSION = version('remotion', 'remotion')
 const HYPERFRAMES_VERSION = version('hyperframes', '@hyperframes/producer')
-const NAMES: Record<Kit, string> = { ffmpeg: 'ffmpeg', remotion: 'Remotion', hyperframes: 'HyperFrames' }
+const NAMES: Record<Kit, string> = { ffmpeg: 'ffmpeg', remotion: 'Remotion', hyperframes: 'HyperFrames', shell: 'Shell' }
 const here = `${process.platform}-${process.arch}`
-const versions = { ffmpeg: FFMPEG_VERSION, remotion: REMOTION_VERSION, hyperframes: HYPERFRAMES_VERSION }
+const versions = { ffmpeg: FFMPEG_VERSION, remotion: REMOTION_VERSION, hyperframes: HYPERFRAMES_VERSION, shell: version('shell', 'just-bash') }
 export const kitDir = (kit: Kit) => path.join(TOOLS, `${kit}-${versions[kit]}`)
 export const browserDir = path.join(TOOLS, `chrome-${CHROME_VERSION}`)
 
@@ -47,8 +48,8 @@ export function kitProblem(kit: Kit): string | null {
   const boxing = problem()
   if (boxing) return boxing
   if (kit === 'ffmpeg' && !FFMPEG[here]) return `There is no build of ffmpeg for this kind of computer (${here}).`
-  if (kit !== 'ffmpeg' && !CHROME[here]) return `${NAMES[kit]} does not run on this kind of computer (${here}).`
-  if (kit !== 'ffmpeg' && process.platform === 'linux' && !glibcAtLeast(2, 35)) return 'The video renderer needs a newer Linux: one with glibc 2.35 or later, such as Ubuntu 22.04.'
+  if (renderer(kit) && !CHROME[here]) return `${NAMES[kit]} does not run on this kind of computer (${here}).`
+  if (renderer(kit) && process.platform === 'linux' && !glibcAtLeast(2, 35)) return 'The video renderer needs a newer Linux: one with glibc 2.35 or later, such as Ubuntu 22.04.'
   return null
 }
 
@@ -63,7 +64,7 @@ const failures = new Map<Kit, string>()
 
 /** How a kit stands, in a line for the bot, or null when it is there. */
 export function kitNote(kit: Kit): string | null {
-  if (fs.existsSync(kitDir(kit)) && (kit === 'ffmpeg' || fs.existsSync(browserDir))) return null
+  if (fs.existsSync(kitDir(kit)) && (!renderer(kit) || fs.existsSync(browserDir))) return null
   const now = fetching.get(kit)
   if (now) return `${NAMES[kit]} is being set up on this computer: ${now.step}.`
   const failed = failures.get(kit)
@@ -73,7 +74,7 @@ export function kitNote(kit: Kit): string | null {
 /** The kit's folder, set up first when it is not there yet. Every caller waits for the one setting-up under way. */
 export function ensureKit(kit: Kit): Promise<string> {
   const dir = kitDir(kit)
-  if (fs.existsSync(dir) && (kit === 'ffmpeg' || fs.existsSync(browserDir))) return Promise.resolve(dir)
+  if (fs.existsSync(dir) && (!renderer(kit) || fs.existsSync(browserDir))) return Promise.resolve(dir)
   const why = kitProblem(kit)
   if (why) return Promise.reject(new Error(why))
   const under = fetching.get(kit)
@@ -85,7 +86,7 @@ export function ensureKit(kit: Kit): Promise<string> {
       if (kit === 'ffmpeg') await setUpFfmpeg(dir, step)
       else {
         await install(dir, (into) => packages(kit, into, step))
-        await install(browserDir, (into) => setUpBrowser(into, step))
+        if (renderer(kit)) await install(browserDir, (into) => setUpBrowser(into, step))
       }
       failures.delete(kit)
       return dir
@@ -219,6 +220,7 @@ async function setUpFfmpeg(dir: string, step: (said: string) => void) {
 // ---- Packages from the pinned lockfiles
 
 interface Locked {
+  optional?: boolean
   resolved?: string
   integrity?: string
   os?: string[]
@@ -304,7 +306,8 @@ async function packages(name: string, into: string, step: (said: string) => void
   const file = kitFile(name, '.lock.json')
   fs.copyFileSync(file, path.join(into, 'package-lock.json'))
   const lock = JSON.parse(fs.readFileSync(file, 'utf8')) as { packages: Record<string, Locked> }
-  const wanted = Object.entries(lock.packages).filter(([key, p]) => key && !p.dev && !p.link && fitsHere(p))
+  // Shell uses the portable interpreter and WASM only. Leave its optional native codecs out.
+  const wanted = Object.entries(lock.packages).filter(([key, p]) => key && !p.dev && !p.link && !(name === 'shell' && p.optional) && fitsHere(p))
   let done = 0
   const tarballs = fs.mkdtempSync(path.join(into, '.tarballs-'))
   await inTurn(wanted, 8, async ([key, p]) => {
