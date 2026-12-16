@@ -134,6 +134,14 @@ const COOKIES = 'session-cookies'
 /** How often a running browser's cookies are looked at, so that one that is killed loses little. */
 const COOKIES_EVERY = 30_000
 
+// A bot's Chrome would otherwise run until the server stops, holding a few hundred megabytes for each
+// bot that browsed once. A hidden one that nobody has used for a while is closed, and starts again
+// the next time the bot browses. It stays signed in: its cookies are written down as it closes.
+/** How long a hidden browser may go unused before it is closed. */
+const IDLE_FOR = 10 * 60_000
+/** How often the browsers are looked at for that. */
+const IDLE_CHECK_EVERY = 60_000
+
 function readCookies(botId: string): Cookie[] {
   try {
     const cookies = JSON.parse(vault.open(JSON.parse(fs.readFileSync(cookieFile(botId), 'utf8')), COOKIES))
@@ -177,6 +185,8 @@ class BotBrowser {
   /** The cookies without an end date as they were last written down, and what looks at them again. */
   private cookies = ''
   private cookieTimer: NodeJS.Timeout | null = null
+  /** When it was last used: by the bot, or by its owner watching or driving a window. */
+  private usedAt = 0
 
   constructor(botId: string) {
     this.botId = botId
@@ -221,6 +231,8 @@ class BotBrowser {
     // keeping them out too. A start may have read the list of servers before someone was added, so
     // once it is done everyone who was waiting for it looks again, whoever began it among them. A
     // Chrome that closes as soon as it opens is not started over and over.
+    // Everything that uses the browser starts it first, so this is also what keeps it from being closed as unused.
+    this.usedAt = Date.now()
     for (let tries = 0; ; tries++) {
       while (this.starting) await this.starting
       if (this.context && serverPorts().every((port) => this.keptFrom.includes(port))) return
@@ -385,6 +397,7 @@ class BotBrowser {
     this.tabs.clear()
     this.windows.clear()
     this.targets.clear()
+    this.signIns.clear()
     this.announce()
   }
 
@@ -528,6 +541,7 @@ class BotBrowser {
     win.touched = true
     if (win.request) win.request.taken = true
     this.keep(win)
+    this.usedAt = Date.now()
     this.announce()
   }
 
@@ -536,6 +550,7 @@ class BotBrowser {
     const win = this.windows.get(windowId)
     if (!win?.controller || (viewer && win.controller !== viewer)) return
     win.controller = null
+    this.usedAt = Date.now()
     if (win.request?.taken) win.request.settle(outcome)
     // What they typed and sent just before handing back is looked at once more, and then let go.
     const typed = win.typed
@@ -656,6 +671,8 @@ class BotBrowser {
 
   async subscribe(tabId: string, fn: (f: Frame) => void): Promise<() => void> {
     const tab = this.tab(tabId)
+    // At once: setting up the screencast takes a moment, in which it must not be closed as unused.
+    this.usedAt = Date.now()
     if (!tab.cast) {
       const cdp = await this.context!.newCDPSession(tab.page)
       const cast: NonNullable<Tab['cast']> = { cdp, subs: new Set(), last: null }
@@ -676,6 +693,8 @@ class BotBrowser {
     // Chrome sends a picture only when the page changes, so one who joins a running screencast starts from the last.
     if (cast.last) fn(cast.last)
     return () => {
+      // Watched until now, so unused only from now.
+      this.usedAt = Date.now()
       cast.subs.delete(fn)
       if (cast.subs.size || tab.cast !== cast) return
       tab.cast = undefined
@@ -761,6 +780,7 @@ class BotBrowser {
   input(tabId: string, ev: BrowserInput) {
     const tab = this.tabs.get(tabId)
     if (!tab) return
+    this.usedAt = Date.now()
     const { mouse, keyboard } = tab.page
     const sends = ev.kind === 'down' || (ev.kind === 'keydown' && ev.key === 'Enter')
     tab.queue = tab.queue
@@ -799,8 +819,33 @@ class BotBrowser {
     while (this.starting) await this.starting.catch(() => {})
     const context = this.context
     this.forget()
-    if (context) await this.keepCookies(context)
-    await context?.close().catch(() => {})
+    if (!context) return
+    // A start asked for meanwhile waits until this Chrome has gone: two cannot share a profile.
+    const closing: Promise<void> = this.keepCookies(context)
+      .then(() => context.close())
+      .catch(() => {})
+      .finally(() => {
+        if (this.starting === closing) this.starting = null
+      })
+    this.starting = closing
+    await closing
+  }
+
+  /**
+   * Closes it when it is hidden and nobody has used it for `idleFor`, unless a window is still
+   * wanted: its owner has control of it or is asked to, a login waits to be kept, someone watches
+   * it, or its thread is at work (`busy`), which may come back to the page it left. A visible one
+   * is left for its owner to close, who may be using it without OpenKumi knowing.
+   */
+  async closeIfIdle(idleFor: number, busy: (threadId: string) => boolean): Promise<boolean> {
+    if (!this.context || this.starting || !this.headless || Date.now() - this.usedAt < idleFor) return false
+    for (const win of this.windows.values()) {
+      if (win.controller || win.request || win.offer || win.typed) return false
+      if (win.threadId && busy(win.threadId)) return false
+      if (win.tabs.some((tab) => tab.cast?.subs.size)) return false
+    }
+    await this.stop()
+    return true
   }
 }
 
@@ -824,6 +869,18 @@ export async function stopBrowser(botId: string) {
 /** Closes every browser cleanly so profiles are flushed to disk. */
 export async function stopAllBrowsers() {
   await Promise.all([...browsers.values()].map((b) => b.stop()))
+}
+
+/**
+ * Looks every minute for hidden browsers nobody has used for IDLE_FOR, and closes them (see
+ * closeIfIdle). `busy` says whether a thread is at work. Returns what stops the looking.
+ */
+export function closeIdleBrowsers(busy: (threadId: string) => boolean): () => void {
+  const timer = setInterval(() => {
+    for (const browser of browsers.values()) void browser.closeIfIdle(IDLE_FOR, busy).catch(() => {})
+  }, IDLE_CHECK_EVERY)
+  timer.unref()
+  return () => clearInterval(timer)
 }
 
 /** A thread finished: its window is closed a little later. */
