@@ -1,6 +1,6 @@
 {
   "name": "@openkumi/shared",
-  "version": "0.0.30",
+  "version": "0.0.31",
   "description": "The types the OpenKumi server, interface and desktop app agree on.",
   "private": true,
   "type": "module",
