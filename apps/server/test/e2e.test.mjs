@@ -4349,9 +4349,10 @@ test('calls: a bot is called through Codex; the voice hands what is asked to the
     assert.deepEqual(made.map((a) => a.title), ['Later'])
     await api('DELETE', `/api/automations/${made[0].id}`)
     // Work it started in the background comes back to its conversation, where it has all its tools again; what it says of it there, the voice says too.
-    // That it started it is not said: the voice has said it is on it.
+    // That it started it is not said: the voice has said it is on it. (A subagent started on a call is asked for a short report
+    // to be said: the scripted one says that back with its task.)
     assert.ok(!words().some((line) => line.includes('"status":"running"')), 'the bot passing it on is not said')
-    assert.match(spokenFor('!tool spawn_subagent'), /^Echo: <subagent_notification>\nSubagent "Weather" \(id: [^)]+\) — completed\nSunny all day\.\n<\/subagent_notification>$/)
+    assert.match(spokenFor('!tool spawn_subagent'), /^Echo: <subagent_notification>\nSubagent "Weather" \(id: [^)]+\) — completed\nSunny all day\.\n\nThis was asked on a voice call, and what you report is passed on to the user out loud[^\n]*\n<\/subagent_notification>$/)
     assert.ok(events.some((e) => e.type === 'call' && e.call?.id === passing.call.id && e.call.working > 0))
     await until(async () => (await api('GET', '/api/state')).call?.working === 0)
     // What comes back from work that was not passed on from the call (the subagent from before it, and the one the owner
@@ -4674,16 +4675,16 @@ test('calls: what the bot has to say waits for the line: never said over the cal
     const talked = events.find((e) => e.role === 'user' && e.done && e.text.includes('So about the weekend'))
     assert.ok(milk && events.indexOf(milk) > events.indexOf(talked))
     assert.ok(milk.at - talked.at >= 4500, `said ${milk.at - talked.at} ms after the caller stopped`)
-    assert.match(milk.text, /^Spoken: Tell the user this now:\n\nWhat came back for “!tool spawn_subagent \{"name":"Milk"[^\n]*”, which the user asked a while ago only to have done \(mention it in passing, in one short sentence that starts with "Oh, and" and says what it was about; if it did not get done, say that plainly instead\):\n\nEcho: <subagent_notification>\nSubagent "Milk" \(id: [^)]+\) — completed\nOat milk is on the list\.\n<\/subagent_notification>$/)
+    assert.match(milk.text, /^Spoken: Tell the user this now:\n\nWhat came back for “!tool spawn_subagent \{"name":"Milk"[^\n]*”, which the user asked a while ago only to have done \(mention it in passing, in one short sentence that starts with "Oh, and" and says what it was about; if it did not get done, say that plainly instead\):\n\nEcho: <subagent_notification>\nSubagent "Milk" \(id: [^)]+\) — completed\nOat milk is on the list\.\n\nThis was asked on a voice call, and what you report is passed on to the user out loud[^\n]*\n<\/subagent_notification>$/)
 
     // Asked and answered with nothing said in between: said at the first pause.
-    assert.match(toldOf('Weather').text, /^Spoken: Tell the user this now:\n\nWhat came back for “!tool spawn_subagent \{"name":"Weather"[^\n]*”:\n\nEcho: <subagent_notification>\nSubagent "Weather" \(id: [^)]+\) — completed\nSunny all day\.\n<\/subagent_notification>$/)
+    assert.match(toldOf('Weather').text, /^Spoken: Tell the user this now:\n\nWhat came back for “!tool spawn_subagent \{"name":"Weather"[^\n]*”:\n\nEcho: <subagent_notification>\nSubagent "Weather" \(id: [^)]+\) — completed\nSunny all day\.\n\nThis was asked on a voice call, and what you report is passed on to the user out loud[^\n]*\n<\/subagent_notification>$/)
 
     // Back while the voice was speaking: given to it to add once it has finished.
     const note = toldOf('Note')
     const harbours = events.filter((e) => e.role === 'assistant' && e.text.includes('Harbours'))
     assert.ok(note.at > harbours[0].at && note.at < harbours.at(-1).at, 'while the voice was speaking')
-    assert.match(note.text, /^Added \(developer\): When you have finished what you are saying, go on with this:\n\nWhat came back for “!tool spawn_subagent \{"name":"Note"[^\n]*”:\n\nEcho: <subagent_notification>\nSubagent "Note" \(id: [^)]+\) — completed\nEcho: !slow\n<\/subagent_notification>$/)
+    assert.match(note.text, /^Added \(developer\): When you have finished what you are saying, go on with this:\n\nWhat came back for “!tool spawn_subagent \{"name":"Note"[^\n]*”:\n\nEcho: <subagent_notification>\nSubagent "Note" \(id: [^)]+\) — completed\nEcho: !slow\n\nThis was asked on a voice call, and what you report is passed on to the user out loud[^\n]*\n<\/subagent_notification>$/)
 
     // Still being worked on at goodbye, with what was asked with it: the voice says so with its goodbye, and the call ends once it has.
     assert.match(toldOf('Long').text, /^Added \(developer\): The user is hanging up, and the call ends once you have spoken\. With your goodbye \(say a short one if you have not yet\), tell them this, in a sentence or two:\n\nStill under way, and to be found in your written conversation with the user once it is done: “!tool spawn_subagent \{"name":"Long"[^\n]*”, “!say Noted for five\. Thanks, bye!”\.$/)
@@ -4694,6 +4695,65 @@ test('calls: what the bot has to say waits for the line: never said over the cal
   } finally {
     watcher.close()
     await api('DELETE', `/api/bots/${pacer.id}`).catch(() => {})
+  }
+})
+
+test('calls: a bot looks something up itself with a superpower tool that only reads and is listed for calls, and what it answers is said at once', async () => {
+  await api('POST', '/api/providers/check')
+  const file = path.join(home, 'call-shelf.json')
+  const shelf = JSON.stringify({ items: [{ id: 1, title: 'Bread', status: 'open' }] })
+  fs.writeFileSync(file, shelf)
+  // Its service (fixtures/mcp-watch.mjs) has a tool that says it only reads (list_items), one that changes things (add_item), and one
+  // that its manifest says only reads (count_items). Two are listed for calls: only the one that also only reads is had on a call.
+  addPower('call-shelf', { name: 'Call shelf', mcp: { command: process.execPath, args: [path.resolve('test/fixtures/mcp-watch.mjs'), file], reads: ['count_items'] }, call: { tools: ['list_items', 'add_item'] } })
+  const looker = await api('POST', '/api/bots', { name: 'Looker', provider: 'mock' })
+  const conversation = await fresh(looker.id)
+  const watcher = await openSocket()
+  const events = []
+  watcher.addEventListener('message', (e) => {
+    const event = typeof e.data === 'string' ? JSON.parse(e.data) : null
+    if (event?.type === 'call.words' && event.done) events.push(event)
+  })
+  const offer = (...lines) => ['v=0', ...lines, ''].join('\r\n')
+  const voice = () => events.filter((e) => e.role === 'assistant' && /^(Spoken|Added \(developer\)): /.test(e.text)).map((e) => e.text)
+  /** What the voice was told of something handed over (on its own, or with others that came in together): what came of it. */
+  const spokenFor = (request) => {
+    for (const text of voice()) {
+      const at = text.indexOf(`What came back for “${request}`)
+      if (at < 0) continue
+      const body = text.slice(text.indexOf(':\n\n', at) + 3)
+      const next = body.search(/\n\n(What came back for “|About “|Still under way)/)
+      return next < 0 ? body : body.slice(0, next)
+    }
+  }
+  let call
+  try {
+    await api('PUT', `/api/bots/${looker.id}/superpowers/call-shelf`, { on: true })
+    await until(async () => (await api('GET', '/api/state')).superpowerStatus[looker.id]?.['call-shelf']?.state === 'connected')
+    ;({ call } = await api('POST', `/api/bots/${looker.id}/call`, {
+      sdp: offer('a=says:!tools', 'a=says:!system', 'a=says:!tool mcp__call-shelf__list_items {}', 'a=says:!tool mcp__call-shelf__add_item {}'),
+    }))
+    await until(() => spokenFor('!tool mcp__call-shelf__add_item'), 30_000)
+    // On the call it has the tools that pass work on, and the one look-up.
+    assert.equal(
+      spokenFor('!tools'),
+      'list_bots message_bot spawn_subagent list_subagents read_subagent message_subagent cancel_subagent list_automations create_automation update_automation delete_automation mcp__call-shelf__list_items say_on_call',
+    )
+    const answers = await settle(conversation)
+    const system = answers[answers.findIndex((d) => d.via === 'call' && d.text === '!system') + 1].text
+    assert.match(system, /no web, and of your superpowers only a few tools that look something up, in Call shelf\.\n- What one of those tools can tell/)
+    // What it looked up, it answers itself, and that answer is said: it passed nothing on (calls.ts needs nothing more for that).
+    assert.equal(spokenFor('!tool mcp__call-shelf__list_items {}'), `Tool result: ${shelf}`)
+    assert.ok(answers.some((d) => d.type === 'function_call' && d.name === 'mcp__call-shelf__list_items'), 'the look is in the conversation, like any other')
+    // Listed for calls, but it changes things: not there to be called.
+    assert.equal(spokenFor('!tool mcp__call-shelf__add_item {}'), 'Tool result: Error: there is no tool named "mcp__call-shelf__add_item".')
+    // Written to, not called, the bot has every tool of the superpower.
+    assert.match(await told('!tools', looker.id), /\bmcp__call-shelf__add_item\b[\s\S]*\bmcp__call-shelf__count_items\b[\s\S]*\bmcp__call-shelf__list_items\b/)
+  } finally {
+    if (call) await api('DELETE', `/api/calls/${call.id}`).catch(() => {})
+    watcher.close()
+    await api('DELETE', `/api/bots/${looker.id}`).catch(() => {})
+    removePower('call-shelf')
   }
 })
 

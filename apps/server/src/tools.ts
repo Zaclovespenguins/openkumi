@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import type { Bot, ItemData, Thread } from '@openkumi/shared'
+import type { Bot, ItemData, RunsOn, Thread } from '@openkumi/shared'
 import * as agent from './agent.ts'
 import { createBot, findBot, getBot, idFrom, listBots, updateBot } from './bots.ts'
 import { moveBot } from './move.ts'
@@ -12,7 +12,8 @@ import { browserFor, byRef, isWebPage, snapshot } from './browser.ts'
 import { emit, serverPorts } from './config.ts'
 import { settings } from './settings.ts'
 import { engineFor } from './models.ts'
-import { serviceTools, superpowerOfTool } from './mcp.ts'
+import { type ServiceTool, lookupOnCall, serviceTools, superpowerOfTool } from './mcp.ts'
+import { getProvider, lightModel } from './providers/index.ts'
 import { track, whereOf } from './telemetry.ts'
 import * as db from './db.ts'
 import { PAGE_GUIDE, makePage } from './pages.ts'
@@ -46,6 +47,8 @@ export interface ToolContext {
   picture?: (picture: Picture) => void
   /** The model is shown the pictures a tool gives back: the engine it runs in passes them on. */
   seesPictures?: boolean
+  /** What a subagent started with this call runs on, when it is not what the bot does: set by onACall alone, never by a model. */
+  subagentOn?: RunsOn
 }
 
 /** A picture a tool gives back with its text, in base64. */
@@ -576,7 +579,7 @@ const spawnTool: Tool = {
     ['name', 'task'],
   ),
   run: (a, ctx) => {
-    const child = agent.spawnSubagent(ctx.thread, { task: String(a.task), name: String(a.name), model: a.model })
+    const child = agent.spawnSubagent(ctx.thread, { task: String(a.task), name: String(a.name), model: a.model, on: ctx.subagentOn })
     return JSON.stringify({ id: child.id, name: child.title, status: 'running' })
   },
 }
@@ -1539,15 +1542,88 @@ const saveSecretTool: Tool = {
  * otherwise. On a call a bot only passes work on, so that the call stays free and nothing is done
  * on the strength of a few spoken words alone: to another bot, to a subagent of its own, which
  * works in the background with all its tools, or to a later time, as an automation. It reads no
- * file, opens no page and uses none of its apps there. Waiting for a subagent is left out too:
- * its result comes back by itself, and is said on the call then. What it writes there is not said
- * (its voice has said it is on it); what the user must hear now, it says with say_on_call.
+ * file and opens no page there, and of its apps it only looks something up, with the few tools that
+ * only read and that their superpower lists for calls (onACall). Waiting for a subagent is left out
+ * too: its result comes back by itself, and is said on the call then. What it writes there is not
+ * said when it passed work on (its voice has said it is on it); what the user must hear now, it
+ * says with say_on_call.
  */
 const ON_A_CALL = new Set([
   'list_bots', 'message_bot', 'create_bot', 'update_bot',
   'spawn_subagent', 'list_subagents', 'read_subagent', 'message_subagent', 'cancel_subagent',
   'list_automations', 'create_automation', 'update_automation', 'delete_automation',
 ])
+
+/**
+ * How long a bot on a call is given to look something up itself (mcp.ts lookupOnCall). After that
+ * the look is stopped, and the bot is told to pass it on to a subagent, as it does any other work
+ * there: the user is on the line, and an answer that comes in a few seconds is the point of it.
+ */
+export const LOOKUP_ON_CALL = 8_000
+
+/**
+ * The model a subagent started from a call works on, when the bot names none for it. 'light': the
+ * light model of the engine the bot runs on, as providers/index.ts lightModel tells it apart by name
+ * (Claude Haiku on Claude Code), at that model's own level of reasoning, so that what was asked on
+ * the call is answered sooner. 'own': what the bot itself runs on. On an engine with no light model
+ * told apart (none of Codex's models is named mini or nano just now), or for a bot that is on its
+ * light model already, it is what the bot runs on, at the bot's level. What it may do is the same on
+ * any model: what the owner lets the bot do with each superpower (approvals.ts) holds for its
+ * subagents too.
+ */
+export const CALL_SUBAGENT_MODEL: 'light' | 'own' = 'light'
+
+/** What a subagent started from a call is asked for besides its task: a report that is quick to write, and to say. */
+const SPOKEN_REPORT =
+  'This was asked on a voice call, and what you report is passed on to the user out loud, on the call. ' +
+  'So make your final message about three short sentences of plain speech, the answer first, with no lists, tables, links or other formatting. ' +
+  'If something did not get done, say so plainly.'
+
+/** What a subagent started from a call runs on (CALL_SUBAGENT_MODEL), or undefined for what the bot runs on. */
+async function quickerOn(ctx: ToolContext): Promise<RunsOn | undefined> {
+  if (CALL_SUBAGENT_MODEL !== 'light') return undefined
+  try {
+    const on = agent.runsOn(ctx.thread, ctx.bot)
+    const model = await lightModel(getProvider(on.provider), on.model)
+    return model && model !== on.model ? { provider: on.provider, model, effort: '' } : undefined
+  } catch {
+    // An engine OpenKumi does not have (any more): the subagent works on what the bot does.
+    return undefined
+  }
+}
+
+/**
+ * One of the bot's superpower tools that only reads (mcp.ts lookupOnCall), as it is on a call: given
+ * `within` to answer, then stopped, with the bot told to pass the work on instead. That is not said
+ * as an error: nothing went wrong that the user has to hear of (calls.ts says on the call what failed
+ * in a turn that passed work on), and the work goes on in the background.
+ */
+function lookingUp(tool: Tool, within: number): Tool {
+  return {
+    ...tool,
+    run: async (args, ctx) => {
+      const late = new AbortController()
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const outOfTime = new Promise<string>((resolve) => {
+        timer = setTimeout(() => {
+          late.abort(new Error('Too slow for a call.'))
+          const app = (tool as Partial<ServiceTool>).app ?? 'The app'
+          const seconds = Math.max(1, Math.round(within / 1000))
+          resolve(
+            `Not looked up: ${app} did not answer within ${seconds} second${seconds === 1 ? '' : 's'}, and on a call that is too long to wait. ` +
+              'Pass it on to a subagent with spawn_subagent instead, as you do any other work on a call, and do not try it again here.',
+          )
+        }, within)
+      })
+      const looking = (async () => tool.run(args, { ...ctx, signal: AbortSignal.any([ctx.signal, late.signal]) }))()
+      try {
+        return await Promise.race([looking, outOfTime])
+      } finally {
+        clearTimeout(timer)
+      }
+    },
+  }
+}
 
 /** What the user on a call wants of work passed on from it: to hear what comes of it, or only that it was done. */
 export type Wants = 'answer' | 'done'
@@ -1628,12 +1704,14 @@ function withOnCall(parameters: Record<string, any>): Record<string, unknown> {
  * it passes on. An automation made or changed there is one that starts at a time: setting up a
  * watch, or turning one on again or moving it, looks at a page or calls one of the bot's apps
  * then and there, and one that starts when an app calls is tied to that app. Those are work for
- * a subagent.
+ * a subagent. Besides, the superpower tools it may look something up with there (mcp.ts
+ * lookupOnCall), each given `lookupWithin` to answer. A subagent started there is asked for a short
+ * report, and works on the quicker model of CALL_SUBAGENT_MODEL unless the bot names one.
  */
-export function onACall(tools: Tool[]): Tool[] {
+export function onACall(tools: Tool[], { lookupWithin = LOOKUP_ON_CALL } = {}): Tool[] {
   return tools
-    .filter((tool) => ON_A_CALL.has(tool.name))
-    .map((tool): Tool => ({
+    .filter((tool) => ON_A_CALL.has(tool.name) || lookupOnCall(tool))
+    .map((tool): Tool => !ON_A_CALL.has(tool.name) ? lookingUp(tool, lookupWithin) : ({
       ...tool,
       ...(TELLS.has(tool.name) ? { parameters: withOnCall(tool.parameters) } : {}),
       run: async (args, ctx) => {
@@ -1650,7 +1728,18 @@ export function onACall(tools: Tool[]): Tool[] {
             throw new Error('On a call an automation can only be made or changed when it starts at a time. Have a subagent see to one that starts on a watch or when an app calls.')
           }
         }
-        const running = tool.run(a, ctx)
+        let given = ctx
+        if (tool.name === 'spawn_subagent') {
+          if (typeof a.task === 'string') a.task = `${a.task.trimEnd()}\n\n${SPOKEN_REPORT}`
+          // A model the bot names for it is the one it works on, as anywhere else.
+          if (a.model == null || a.model === '') {
+            const on = await quickerOn(ctx)
+            // The bot was stopped while that was found out: nothing is started after it was.
+            ctx.signal.throwIfAborted()
+            if (on) given = { ...ctx, subagentOn: on }
+          }
+        }
+        const running = tool.run(a, given)
         // message_bot has done its work by the time it returns, so the newest record of a message in the conversation
         // is this one's, whatever else is called in the same moment. The reply will name its key.
         const sent = tool.name === 'message_bot' ? db.pageOf(ctx.thread.id).items.findLast(({ data }) => data.type === 'sent')?.data : undefined

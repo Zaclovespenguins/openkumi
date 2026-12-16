@@ -43,6 +43,7 @@
     }
   },
   "builtin": { "kind": "calendar", "url": "https://caldav.icloud.com" },
+  "call": { "tools": ["find_events"] },
   "password": {
     "account": "Apple Account",
     "placeholder": "you@icloud.com",

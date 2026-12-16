@@ -19,7 +19,9 @@ bots](/how-it-works/messages-between-bots/)).
 
 - **Starting one.** The bot calls `spawn_subagent` with the task and a short title, and can give it
   another model. The subagent starts at once, in a thread beneath the conversation, with the bot's
-  instructions, files, sign-ins and superpowers, and a browser window of its own.
+  instructions, files, sign-ins and superpowers, and a browser window of its own. One started
+  from a call works on the light model of the bot's engine, where OpenKumi knows one, unless the bot names a model, and is asked
+  for a short report to be said (see [Calls](/calls/#what-a-bot-can-do-on-a-call)).
 - **What it is told.** The task, and that it is a subagent. It sees nothing of the conversation, so
   the task has to say everything it needs.
 - **Coming back.** When a subagent is done, what it came to arrives in the parent's thread as a

@@ -621,7 +621,11 @@ ones are both: instructions, and the app's own MCP server, whose tools the bot g
 
 `superpower.json` can also say which of a service's tools only read (`mcp.reads`, so a
 [watch](/automations/#what-starts-one) can call them) and how its app calls OpenKumi back
-(`hooks`, for [webhooks](/webhooks/)). For an app on the same computer it can say where that app
+(`hooks`, for [webhooks](/webhooks/)). `call.tools` names those of a service's tools that a bot
+may call itself on a [call](/calls/#what-a-bot-can-do-on-a-call), to look something up there and
+then (Todoist's to-dos and projects, the calendars' events). A tool listed there that does not
+only read is still not had on a call, and the tools of the mailboxes OpenKumi reads itself (Gmail,
+iCloud Mail, Email) never are. For an app on the same computer it can say where that app
 writes down its address (`mcp.origin`, only an address on this computer is taken), that it is
 signed in to only in the bot's browser (`mcp.botBrowserOnly`), and what to say when it is not open
 (`mcp.unreachable`). `mcp.signInSteps` lists what the owner does to sign a bot in, a step each

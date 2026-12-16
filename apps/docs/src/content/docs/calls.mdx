@@ -129,24 +129,40 @@ own engine. A bot that is at work on something else gets to it right after, and 
 
 ### What a bot can do on a call
 
-Only pass the work on. In the turn that answers something asked on a call, the bot has none of
-its usual tools (no files, no memory, no browser, no web search, no superpowers), only these:
+Pass the work on, and look a few things up. In the turn that answers something asked on a call,
+the bot has none of its usual tools (no files, no memory, no browser, no web search, and of its
+superpowers nothing but a few tools that only read), only these:
+
+- **Looking something up.** What is on your to-do list or your calendar, the bot looks up itself
+  and answers at once, with Todoist (`find-tasks-by-date`, `find-tasks`, `find-projects`) and
+  Google Calendar or Apple Calendar (`find_events`), when it has them. A tool is there on a call
+  only when both hold: its superpower lists it for calls, and the tool only reads, as the service
+  itself marks it (the same mark a [watch](/automations/#what-starts-one) goes by). So nothing is
+  added, changed, completed or deleted on a call, and no mail is read on one. A look that has not
+  answered within 8 seconds is stopped, and the bot passes it on to a subagent instead.
 
 - **Other bots.** It can see who the other bots are and write to one (`list_bots`,
   `message_bot`); the main assistant can also make a new bot or change one (`create_bot`,
   `update_bot`).
 - **Background tasks.** It can start a subagent (`spawn_subagent`), and look at, write to or stop
   the ones it started. A subagent is the bot itself at work in the background, in a thread of its
-  own, with all the bot's tools: that is where something is looked up, a file is written, or
-  something is remembered. It cannot wait for one; the result comes back by itself.
+  own, with all the bot's tools: that is where anything else is looked up, a file is written, or
+  something is remembered. It cannot wait for one; the result comes back by itself. A subagent
+  started from a call is asked for a short report, about three sentences, to be said, and works on
+  the light model of the bot's engine where OpenKumi knows one (Claude Haiku on Claude Code), or
+  else on the bot's own model, unless the bot names another. That is
+  `CALL_SUBAGENT_MODEL` in `apps/server/src/tools.ts`. What it may do with each superpower is what
+  you set on the superpower's page, whatever the model.
 - **Automations.** It can make, change and delete automations that start at a time, for what is
   to happen later or again ("remind me at five"). One that starts on a watch or when an app calls
   is a subagent's to set up, because setting it up looks at a page or an app there and then.
 - **Its voice.** It can have the voice put something to you at the next pause (`say_on_call`):
   a question it needs answered before the work can go on, or that something did not work.
 
-So the bot's first answer on a call is usually that something is under way. The voice has already
-said it is on it, so that answer is not read out: it stays in the conversation. What you need to
+So, unless it looked the answer up itself, the bot's first answer on a call is that something is
+under way. The voice has already said it is on it, so that answer is not read out: it stays in
+the conversation. An answer the bot looked up itself, in a turn in which it passed nothing on, is
+read out at once; when it also passed something on, it has its voice tell you what it looked up. What you need to
 hear now, a question it must have answered or that something did not work, the bot has its voice
 put to you. When the work comes
 back to the conversation (the subagent's report, the other bot's reply, the automation's result),
@@ -161,9 +177,12 @@ bot that is at work on something else, pressing **Send now** on it puts it into 
 already running, which has all the bot's tools.
 
 This keeps the call free, and it means nothing is done on a few spoken words alone: what you
-asked for, what was started for it and what came of it are all in the conversation, to read
-afterwards. It also costs time. Something the bot would look up in a few seconds when you write
-to it takes fifteen or more on a call, because a subagent has to be started and report back. A
+asked for, what was looked up or started for it and what came of it are all in the conversation,
+to read afterwards. It also costs time. A look-up the bot makes itself, such as your to-dos or
+today's calendar, is a single turn: about ten seconds from when you stop talking to the answer,
+most of it the bot's model (Todoist itself answers in a second or two). Anything that goes
+to a subagent takes longer, about fifteen to twenty seconds, because the subagent has to be
+started, do the work and report back, and the bot then answers its report. A
 bot's reply to something asked on a call is written to be said aloud: short, the answer first.
 When there is more than can be said (a table, a document, a page), the bot puts it in the
 conversation and says that it is there.

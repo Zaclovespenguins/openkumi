@@ -41,7 +41,7 @@ import { SIGN_IN_RETURN, browserFor } from './browser.ts'
 import { VERSION, emit, privateDir, workspaceDir } from './config.ts'
 import * as google from './google/account.ts'
 import { served } from './network.ts'
-import { type Service, actionsOf, allowanceOf, builtinOf, enabledSuperpowers, postsOf, serviceOf, signedIn, superpowerName } from './superpowers.ts'
+import { type Service, actionsOf, allowanceOf, builtinOf, callLookupsOf, enabledSuperpowers, postsOf, serviceOf, signedIn, superpowerName } from './superpowers.ts'
 import { draftTool } from './typefully.ts'
 import type { Tool, ToolContext } from './tools.ts'
 
@@ -737,6 +737,22 @@ export function superpowerStatuses(): Record<string, Record<string, SuperpowerSt
 /** What a bot calls a service's tool: its superpower's id, then the service's own name for it. */
 /** The name a bot calls a service's tool by: its superpower's id, then the service's own name for it. */
 export const toolName = (id: string, name: string) => `mcp__${id}__${name}`.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 64)
+
+/**
+ * Whether a bot may call one of its tools itself in a turn that answers a call (tools.ts onACall):
+ * a tool of one of its superpowers' services that only reads, as the service marks it or the
+ * superpower's manifest lists it (and so as a watch trusts it), and that the superpower lists for
+ * calls besides (callLookupsOf). Both are needed: the list alone lets nothing that changes things
+ * through, and a tool that only reads is not one to call on a call unless its superpower says so.
+ * One that is an action the owner decides about is never marked as only reading (withSettings).
+ */
+export function lookupOnCall(tool: Tool): boolean {
+  const { readOnly, own } = tool as Partial<ServiceTool>
+  if (readOnly !== true || typeof own !== 'string') return false
+  // The superpower is in its name, as toolName writes it (ids have no "_" in them).
+  const id = /^mcp__([a-z0-9][a-z0-9-]*)__/.exec(tool.name)?.[1]
+  return !!id && tool.name === toolName(id, own) && callLookupsOf(id).includes(own)
+}
 const lapsed = (service: string) => `you are not signed in to ${service} any more. Ask the user to sign you in again, under Superpowers in your settings.`
 
 /** A tool result as text for the model. Pictures and other attachments are described, not included. */

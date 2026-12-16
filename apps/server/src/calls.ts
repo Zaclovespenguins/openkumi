@@ -17,8 +17,9 @@
 //
 // A bot answering on a call does not do the work there either: it only has the tools to pass it
 // on (tools.ts ON_A_CALL), to another bot, to a subagent of its own in the background, or to an
-// automation. So its first answer is usually that something is under way, which the voice has
-// already said, and which is not said again. When the work comes back to its conversation (the
+// automation, and a few of its superpowers' tools that only look something up (tools.ts onACall).
+// So its first answer is usually that something is under way, which the voice has already said,
+// and which is not said again; an answer it looked up itself passed nothing on, and is said. When the work comes back to its conversation (the
 // subagent's report, the other bot's reply) it answers that as it always does, and the voice
 // says that too, for as long as the call lasts.
 //
