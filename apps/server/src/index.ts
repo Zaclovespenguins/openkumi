@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import * as agent from './agent.ts'
 import { createBot, importLegacyBots, listBots, moveOffChatGPTSignIn, settleMainEngine } from './bots.ts'
-import { stopAllBrowsers } from './browser.ts'
+import { closeIdleBrowsers, stopAllBrowsers } from './browser.ts'
 import { currentCall, endCalls } from './calls.ts'
 import { workspaceDir } from './config.ts'
 import { closeAll } from './mcp.ts'
@@ -74,6 +74,8 @@ resumeFollows()
 startChannels()
 // Work asked in a channel that a stop of the server cut off is finished as stopped, for its owner's record.
 settleAfterRestart()
+// A bot's browser that nobody has used for a while is closed, to give back its memory.
+const stopIdleBrowsers = closeIdleBrowsers(agent.isRunning)
 
 // Whether Claude Code and Codex are installed and signed in; found out in the background. The main
 // assistant, made above before any of that was known, moves to a provider that is ready if its own
@@ -118,6 +120,7 @@ async function shutdown(code = 0) {
   // Replies being written are stopped first, so that what they had is saved before the database closes.
   await agent.stopAll()
   stopChannels()
+  stopIdleBrowsers()
   await Promise.all([stopAllBrowsers(), closeAll(), stopTelemetry()])
   db.closeDb()
   process.exit(code)

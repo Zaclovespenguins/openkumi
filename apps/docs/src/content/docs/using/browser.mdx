@@ -11,7 +11,11 @@ a site once and it stays signed in. Nothing is shared between bots, or with your
 
 Inside that browser, each session (the conversation, every subagent, every run of an automation)
 browses in a window of its own, so sessions running at once never get in each other's way. A
-subagent's or a run's window closes a minute after it finishes.
+subagent's or a run's window closes a minute after it finishes. A bot's browser closes altogether
+after 10 minutes in which nobody has used it, to give back its memory, and opens again the next
+time the bot browses, still signed in. It stays open while you watch it or have control of it,
+and while a session with a window in it is still at work. With the bot's **Show the browser window**
+setting on, its Chrome is on your screen, and stays until you close it.
 
 ## Watching
 
