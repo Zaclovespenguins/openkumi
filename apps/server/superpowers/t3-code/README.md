@@ -32,8 +32,8 @@ The bot gets only T3 Code's tools for projects and threads: nothing that touches
 issues, settings or how a project is set up. It cannot answer an agent's questions or approvals
 for you either.
 
-The bot itself still cannot run code. The agents it starts in T3 Code can, as far as the mode you
-picked lets them, so pick the lowest one that does the job. T3 Code lists the sign-in under
+The agents a bot starts in T3 Code can run code within the mode you picked, even if Shell is
+off for the bot. Pick the lowest mode that does the job. T3 Code lists the sign-in under
 Settings → Sharing & access, where you can end it, and asks the bot to sign in again after 30
 days.
 

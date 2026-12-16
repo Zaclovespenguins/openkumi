@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "name": "openkumi-shell-kit",
+  "dependencies": {
+    "just-bash": "3.6.4"
+  }
+}

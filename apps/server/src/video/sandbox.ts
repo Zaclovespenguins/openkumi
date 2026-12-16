@@ -1,5 +1,5 @@
-// The box a program OpenKumi runs for a bot (ffmpeg, a Remotion render) runs in. A bot has no
-// shell, but these programs do what their arguments and files say, and those come from the bot:
+// The box a program OpenKumi runs for a bot (ffmpeg, a Remotion render, the Shell interpreter)
+// runs in. These programs do what their arguments and files say, and those come from the bot:
 // ffmpeg can read any file it is pointed at, fetch and send over the network, and write anywhere;
 // a render runs the bot's own code in a browser. So the operating system holds each one in:
 //
@@ -27,6 +27,8 @@ import os from 'node:os'
 import path from 'node:path'
 
 export interface Box {
+  /** A standalone interpreter needs libraries, but no host utilities, configuration or app services. */
+  runtimeOnly?: boolean
   /** Folders (and files) the program may read, besides the system's own. */
   read: string[]
   /** Folders it may write to, which it may read too. */
@@ -150,23 +152,31 @@ function profile(box: Box): string {
   const given = [...box.read, ...box.write, ...box.run].map(real)
   const code = (box.code ?? []).map(real)
   const subpaths = (paths: string[]) => paths.map((p) => `(subpath ${quoted(p)})`).join(' ')
+  const system = box.runtimeOnly
+    ? ['/System/Library', '/usr/lib', '/private/var/db/timezone', '/dev/null', '/dev/zero', '/dev/random', '/dev/urandom']
+    : MAC_SYSTEM
+  const brewLibraries = '(regex #"^/(opt/homebrew|usr/local)/Cellar/[^/]+/[^/]+/lib/.*[.]dylib$")'
+  const libraries = box.runtimeOnly ? ['/System/Library', '/usr/lib'] : ['/System', '/usr/lib', '/usr/local', '/opt/homebrew']
+  const executables = [...libraries, ...box.run].map(real).concat(code)
   return [
     '(version 1)',
     '(deny default (with message "openkumi-box"))',
-    '(allow process-fork)',
+    ...(box.runtimeOnly ? [] : ['(allow process-fork)']),
     `(allow process-exec ${subpaths(box.run.map(real))})`,
     '(allow process-info* (target self))',
     '(allow process-info* (target same-sandbox))',
     '(allow signal (target same-sandbox))',
     '(allow mach-priv-task-port (target same-sandbox))',
-    '(allow user-preference-read)',
-    `(allow mach-lookup ${MAC_SERVICES.map((name) => `(global-name ${quoted(name)})`).join(' ')})`,
-    // A render's browser hands its own processes their ports through a service of its own, which Chrome checks is asked for by its children.
-    ...(box.network !== 'none' ? ['(allow mach-register mach-lookup (global-name-prefix "org.chromium.Chromium.MachPortRendezvousServer."))'] : []),
-    '(allow ipc-posix-shm ipc-posix-sem)',
-    '(allow iokit-open (iokit-registry-entry-class "IOSurfaceRootUserClient") (iokit-registry-entry-class "RootDomainUserClient") (iokit-user-client-class "IOSurfaceSendRight"))',
-    '(allow iokit-get-properties)',
-    '(allow system-socket (require-all (socket-domain AF_SYSTEM) (socket-protocol 2)))',
+    ...(box.runtimeOnly ? [] : [
+      '(allow user-preference-read)',
+      `(allow mach-lookup ${MAC_SERVICES.map((name) => `(global-name ${quoted(name)})`).join(' ')})`,
+      // A render's browser hands its own processes their ports through a service of its own, which Chrome checks is asked for by its children.
+      ...(box.network !== 'none' ? ['(allow mach-register mach-lookup (global-name-prefix "org.chromium.Chromium.MachPortRendezvousServer."))'] : []),
+      '(allow ipc-posix-shm ipc-posix-sem)',
+      '(allow iokit-open (iokit-registry-entry-class "IOSurfaceRootUserClient") (iokit-registry-entry-class "RootDomainUserClient") (iokit-user-client-class "IOSurfaceSendRight"))',
+      '(allow iokit-get-properties)',
+      '(allow system-socket (require-all (socket-domain AF_SYSTEM) (socket-protocol 2)))',
+    ]),
     `(allow sysctl-read ${MAC_SYSCTLS.join(' ')})`,
     '(allow sysctl-write (sysctl-name "kern.tcsm_enable"))',
     ...(box.network !== 'none'
@@ -183,14 +193,17 @@ function profile(box: Box): string {
     // Where folders are, to find a path; what is in them, and in files, only where it may read.
     '(allow file-read* (literal "/"))',
     '(allow file-read-metadata (vnode-type DIRECTORY) (vnode-type SYMLINK))',
-    `(allow file-read* ${subpaths([...MAC_SYSTEM.map(real), ...code])})`,
+    `(allow file-read* ${subpaths([...system.map(real), ...code])})`,
+    // A Homebrew Node loads shared libraries from other formulae.
+    ...(box.runtimeOnly ? [`(allow file-read* ${brewLibraries})`] : []),
     ...(box.closed?.length ? [`(deny file-read* ${subpaths(box.closed.map(real))})`] : []),
     `(allow file-read* ${subpaths(given)})`,
     `(allow file-ioctl (literal "/dev/null") (literal "/dev/zero") (literal "/dev/random") (literal "/dev/urandom") (literal "/dev/dtracehelper"))`,
     `(allow file-write* ${subpaths(box.write.map(real))} (literal "/dev/null") (literal "/dev/zero") (literal "/dev/dtracehelper") (regex #"^/dev/fd/"))`,
     // Code is loaded only from the system and the programs it is given, never from what it wrote or reads.
     `(deny file-map-executable)`,
-    `(allow file-map-executable ${subpaths([...['/System', '/usr/lib', '/usr/local', '/opt/homebrew', ...box.run].map(real), ...code])})`,
+    `(allow file-map-executable ${subpaths(executables)})`,
+    ...(box.runtimeOnly ? [`(allow file-map-executable ${brewLibraries})`] : []),
     '',
   ].join('\n')
 }
@@ -201,15 +214,19 @@ const SYSTEM = ['/usr', '/bin', '/sbin', '/lib', '/lib32', '/lib64', '/etc', '/v
 /** The bubblewrap arguments for a run: a new root holding the system's folders and what the run is given, and nothing else. */
 function bwrapArgs(box: Box, cwd: string): string[] {
   const args = ['--die-with-parent', '--new-session', '--unshare-all', '--cap-drop', 'ALL', '--clearenv']
-  for (const dir of SYSTEM) args.push('--ro-bind-try', dir, dir)
-  args.push('--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp', '--tmpfs', '/run')
+  const system = box.runtimeOnly ? ['/lib', '/lib64', '/usr/lib', '/usr/lib64', '/etc/ld.so.cache'] : SYSTEM
+  for (const dir of system) args.push('--ro-bind-try', dir, dir)
+  args.push('--proc', '/proc', '--dev', '/dev')
+  if (!box.runtimeOnly) args.push('--tmpfs', '/tmp', '--tmpfs', '/run')
   const code = (box.code ?? []).map(real)
   for (const p of code) args.push('--ro-bind-try', p, p)
   // OpenKumi's own data, should it be inside one of those folders, is covered with an empty one.
-  for (const p of (box.closed ?? []).map(real)) if (fs.existsSync(p) && [...SYSTEM, ...code].some((dir) => p === dir || p.startsWith(dir + '/'))) args.push('--tmpfs', p)
+  for (const p of (box.closed ?? []).map(real)) if (fs.existsSync(p) && [...system, ...code].some((dir) => p === dir || p.startsWith(dir + '/'))) args.push('--tmpfs', p)
   // The run's own folders come after those empty ones, so one inside them (the app's own files, run from a mounted image) is there.
   for (const p of [...box.read, ...box.run].map(real)) args.push('--ro-bind-try', p, p)
   for (const p of box.write.map(real)) args.push('--bind', p, p)
+  // Keep the synthetic parent directories read-only too. The run's bind mount stays writable.
+  if (box.runtimeOnly) args.push('--remount-ro', '/')
   args.push('--chdir', real(cwd))
   return args
 }

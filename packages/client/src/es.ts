@@ -524,6 +524,7 @@ export const es: Translations = {
   '{direction, select, up {Scroll up} down {Scroll down} other {Scroll {direction}}}': '{direction, select, up {Desplazarse hacia arriba} down {Desplazarse hacia abajo} other {Desplazarse {direction}}}',
   'Go back': 'Volver atrás',
   'Read the page': 'Leer la página',
+  'Run a command in the sandbox': 'Ejecutar un comando en el entorno aislado',
   'Run a script in the page': 'Ejecutar un script en la página',
   'Send to {site}': 'Enviar a {site}',
   'Fetch {site}': 'Consultar {site}',

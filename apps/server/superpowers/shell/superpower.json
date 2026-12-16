@@ -1,0 +1,30 @@
+{
+  "name": "Shell",
+  "categories": ["Productivity", "Work"],
+  "tagline": "Run scripts offline on copies of your files, keeping the originals intact.",
+  "summary": "Use run_command for offline Bash-style pipelines, Python 3 scripts and SQLite queries. Work on copies of selected files and save new results from out/.",
+  "can": [
+    "Clean up spreadsheets in CSV format, compare lists and calculate totals",
+    "Process batches of files and create or unpack ZIP archives with Python",
+    "Run scripts without asking before each command, in a fresh sandbox with no internet access"
+  ],
+  "translations": {
+    "es": {
+      "tagline": "Ejecuta scripts sin conexión sobre copias de tus archivos y conserva los originales.",
+      "can": ["Limpiar hojas de cálculo en formato CSV, comparar listas y calcular totales", "Procesar archivos por lotes y crear o extraer archivos ZIP con Python", "Ejecutar scripts sin preguntar antes de cada comando, en un entorno aislado nuevo sin acceso a internet"]
+    },
+    "de": {
+      "tagline": "Führe Skripte offline mit Kopien deiner Dateien aus. Die Originale bleiben unverändert.",
+      "can": ["CSV-Tabellen bereinigen, Listen vergleichen und Summen berechnen", "Dateien stapelweise verarbeiten und ZIP-Archive mit Python erstellen oder entpacken", "Skripte ohne Rückfrage vor jedem Befehl in einer neuen, isolierten Umgebung ohne Internetzugang ausführen"]
+    },
+    "fr": {
+      "tagline": "Exécutez des scripts hors ligne sur des copies de vos fichiers en conservant les originaux.",
+      "can": ["Nettoyer des tableaux CSV, comparer des listes et calculer des totaux", "Traiter des fichiers par lots et créer ou extraire des archives ZIP avec Python", "Exécuter des scripts sans demander avant chaque commande, dans un nouvel environnement isolé sans accès à Internet"]
+    },
+    "pt": {
+      "tagline": "Execute scripts offline em cópias dos seus arquivos e mantenha os originais intactos.",
+      "can": ["Organizar planilhas em formato CSV, comparar listas e calcular totais", "Processar arquivos em lote e criar ou extrair arquivos ZIP com Python", "Executar scripts sem perguntar antes de cada comando, em um novo ambiente isolado sem acesso à internet"]
+    }
+  },
+  "kits": ["shell"]
+}

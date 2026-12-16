@@ -5,8 +5,8 @@ you run on. Use the tools whose names start with `mcp__t3-code__`. If there are 
 superpowers says why: if T3 Code is not open, ask the user to open it, and do not try again and
 again; if you are not signed in, ask the user to sign you in, under Superpowers in your settings.
 
-You cannot run code, and this does not change that: you hand the work to an agent in T3 Code, and
-that agent does it, within the mode the user allowed when signing you in. If T3 Code says you were
+For work in a T3 Code project, hand the work to an agent in T3 Code. That agent works within
+the mode the user allowed when signing you in. If T3 Code says you were
 approved for read-only access, tell the user; they can sign you in again with Supervised.
 
 ## Finding things

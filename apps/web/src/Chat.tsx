@@ -54,7 +54,7 @@ const toolIcon = (name: string) =>
   : name.includes('subagent') ? 'agents'
   : name.endsWith('_automation') || name === 'list_automations' ? 'clock'
   : FILE_TOOLS.has(name) ? 'file'
-  : name.startsWith('mcp__') || VIDEO_TOOLS.has(name) ? 'sparkles'
+  : name.startsWith('mcp__') || VIDEO_TOOLS.has(name) || name === 'run_command' ? 'sparkles'
   : 'bolt'
 
 /** Opens a file of the bot's workspace in its settings; set by the chat that is showing. */
@@ -97,7 +97,12 @@ function ToolStep({ call, output, running, openFile }: { call: Call; output?: st
         </>
       }
     >
-      {Object.keys(args).length > 0 && <pre>{JSON.stringify(args, null, 2)}</pre>}
+      {call.name === 'run_command' && typeof args.command === 'string'
+        ? <>
+            {Array.isArray(args.inputs) && args.inputs.length > 0 && <pre>{args.inputs.map(String).join('\n')}</pre>}
+            <pre>{args.command}</pre>
+          </>
+        : Object.keys(args).length > 0 && <pre>{JSON.stringify(args, null, 2)}</pre>}
       {output !== undefined && <pre>{output.length > 6000 ? output.slice(0, 6000) + '\n…' : output}</pre>}
     </Step>
   )
