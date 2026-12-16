@@ -138,7 +138,7 @@ const COOKIES_EVERY = 30_000
 // bot that browsed once. A hidden one that nobody has used for a while is closed, and starts again
 // the next time the bot browses. It stays signed in: its cookies are written down as it closes.
 /** How long a hidden browser may go unused before it is closed. */
-export const IDLE_FOR = 10 * 60_000
+const IDLE_FOR = 10 * 60_000
 /** How often the browsers are looked at for that. */
 const IDLE_CHECK_EVERY = 60_000
 
@@ -397,6 +397,7 @@ class BotBrowser {
     this.tabs.clear()
     this.windows.clear()
     this.targets.clear()
+    this.signIns.clear()
     this.announce()
   }
 
@@ -670,6 +671,8 @@ class BotBrowser {
 
   async subscribe(tabId: string, fn: (f: Frame) => void): Promise<() => void> {
     const tab = this.tab(tabId)
+    // At once: setting up the screencast takes a moment, in which it must not be closed as unused.
+    this.usedAt = Date.now()
     if (!tab.cast) {
       const cdp = await this.context!.newCDPSession(tab.page)
       const cast: NonNullable<Tab['cast']> = { cdp, subs: new Set(), last: null }
@@ -687,7 +690,6 @@ class BotBrowser {
     }
     const cast = tab.cast
     cast.subs.add(fn)
-    this.usedAt = Date.now()
     // Chrome sends a picture only when the page changes, so one who joins a running screencast starts from the last.
     if (cast.last) fn(cast.last)
     return () => {
