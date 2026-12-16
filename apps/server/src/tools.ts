@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
+import { setTimeout as sleep } from 'node:timers/promises'
 import type { Bot, ItemData, RunsOn, Thread } from '@openkumi/shared'
 import * as agent from './agent.ts'
 import { createBot, findBot, getBot, idFrom, listBots, updateBot } from './bots.ts'
@@ -1579,16 +1580,26 @@ const SPOKEN_REPORT =
   'So make your final message about three short sentences of plain speech, the answer first, with no lists, tables, links or other formatting. ' +
   'If something did not get done, say so plainly.'
 
+/**
+ * How long a subagent started from a call waits to learn its light model. The engine's list of
+ * models is asked for afresh now and then, which can take a while: past this, the subagent starts
+ * on what the bot runs on rather than keep the call waiting.
+ */
+const QUICKER_WITHIN = 2_000
+
 /** What a subagent started from a call runs on (CALL_SUBAGENT_MODEL), or undefined for what the bot runs on. */
-async function quickerOn(ctx: ToolContext): Promise<RunsOn | undefined> {
+async function quickerOn(ctx: ToolContext, within = QUICKER_WITHIN): Promise<RunsOn | undefined> {
   if (CALL_SUBAGENT_MODEL !== 'light') return undefined
+  const waited = new AbortController()
   try {
     const on = agent.runsOn(ctx.thread, ctx.bot)
-    const model = await lightModel(getProvider(on.provider), on.model)
+    const model = await Promise.race([lightModel(getProvider(on.provider), on.model), sleep(within, on.model, { ref: false, signal: waited.signal })])
     return model && model !== on.model ? { provider: on.provider, model, effort: '' } : undefined
   } catch {
     // An engine OpenKumi does not have (any more): the subagent works on what the bot does.
     return undefined
+  } finally {
+    waited.abort()
   }
 }
 
@@ -1602,6 +1613,7 @@ function lookingUp(tool: Tool, within: number): Tool {
   return {
     ...tool,
     run: async (args, ctx) => {
+      ctx.signal.throwIfAborted()
       const late = new AbortController()
       let timer: ReturnType<typeof setTimeout> | undefined
       const outOfTime = new Promise<string>((resolve) => {
@@ -1615,11 +1627,20 @@ function lookingUp(tool: Tool, within: number): Tool {
           )
         }, within)
       })
+      // Stopped by the user, it is stopped at once, also while the service is waited for in a way it cannot be stopped from (a sign-in being renewed).
+      let stop = () => {}
+      const stopped = new Promise<never>((_, reject) => {
+        stop = () => reject(ctx.signal.reason)
+        ctx.signal.addEventListener('abort', stop, { once: true })
+      })
       const looking = (async () => tool.run(args, { ...ctx, signal: AbortSignal.any([ctx.signal, late.signal]) }))()
       try {
-        return await Promise.race([looking, outOfTime])
+        return await Promise.race([looking, outOfTime, stopped])
       } finally {
         clearTimeout(timer)
+        ctx.signal.removeEventListener('abort', stop)
+        // What it still had under way (one calendar of several, after another failed) is stopped too.
+        late.abort(new Error('The look is over.'))
       }
     },
   }

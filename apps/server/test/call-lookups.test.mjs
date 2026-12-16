@@ -139,6 +139,24 @@ test('a look that takes longer than a call waits is stopped, and the bot is told
   const looking = tools[slow.name].run({}, { ...contextFor(thread), signal: user.signal })
   user.abort(new Error('Stopped by the user.'))
   await assert.rejects(looking, /Stopped by the user/)
+
+  // Also while the service is waited for in a way that cannot be stopped (a sign-in being renewed): the look does not wait for it.
+  const deaf = byName(onACall([service('todoist', 'find-tasks', true, () => new Promise(() => {}))], { lookupWithin: 5000 }))['mcp__todoist__find-tasks']
+  const stopping = new AbortController()
+  const at = Date.now()
+  const waiting = deaf.run({}, { ...contextFor(thread), signal: stopping.signal })
+  setTimeout(() => stopping.abort(new Error('Stopped by the user.')), 50)
+  await assert.rejects(waiting, /Stopped by the user/)
+  assert.ok(Date.now() - at < 2000, 'not held until the time is up')
+
+  // One that fails while it still has something under way (one calendar of several) has that stopped too.
+  let left = null
+  const partly = byName(onACall([service('apple-calendar', 'find_events', true, (_, ctx) => {
+    left = ctx.signal
+    return Promise.reject(new Error('One calendar did not answer.'))
+  })]))['mcp__apple-calendar__find_events']
+  await assert.rejects(partly.run({}, contextFor(thread)), /One calendar did not answer/)
+  assert.equal(left.aborted, true)
 })
 
 test('a subagent started on a call is asked for a short report to be said, and works on the light model of the bot’s engine', async () => {
