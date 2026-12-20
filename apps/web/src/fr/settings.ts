@@ -273,7 +273,7 @@ export const fr: Translations = {
   'search words::chats history': 'chats conversations historique history',
   'Send how OpenKumi is used and what goes wrong': 'Envoyer comment OpenKumi est utilisé et ce qui ne va pas',
   'search words::telemetry analytics usage errors crash reports tracking data posthog privacy id': 'télémétrie analyse statistiques utilisation erreurs plantage rapports de plantage suivi données posthog confidentialité id telemetry analytics usage errors crash reports tracking data privacy',
-  'search words::early preview test report problem bug issue feedback github': 'version préliminaire aperçu test signaler problème bug anomalie retour avis github early preview report issue feedback',
+  'search words::early preview test report problem bug issue feedback github': 'version préliminaire aperçu beta test signaler problème bug anomalie retour avis github early preview report issue feedback',
   'Updates': 'Mises à jour',
   'search words::update check new version restart upgrade download app server': 'mise à jour mettre à jour vérifier nouvelle version redémarrer télécharger app serveur update check new restart upgrade download server',
   'Update by itself': 'Mise à jour automatique',
