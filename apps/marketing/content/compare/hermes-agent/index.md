@@ -275,7 +275,7 @@ a cloud sandbox instead. Apps connected over MCP are fully trusted by default, a
 full agent privileges".
 
 Nous publishes its security advisories on GitHub: the repository lists four between 19 November and
-16 December 2026, three rated high. OpenKumi is an alpha too, and its
+16 December 2026, three rated high. OpenKumi is a beta, and its
 [Known limits](https://docs.openkumi.ai/security/limits/) lists the gaps it knows of.
 
 ## A vault for each bot, its key kept apart

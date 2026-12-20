@@ -196,8 +196,8 @@ export const pt: Record<string, string> = {
   // Questions.
   Questions: 'Perguntas',
   'Is OpenKumi ready?': 'O OpenKumi está pronto?',
-  'Not yet: OpenKumi is an alpha. It is early, it changes from one version to the next, and some things will not work yet. When something goes wrong, tell us in an issue on GitHub.':
-    'Ainda não: o OpenKumi está em alfa. É cedo, ele muda de uma versão para a outra, e algumas coisas ainda não vão funcionar. Quando algo der errado, conte para a gente numa issue no GitHub.',
+  'Nearly: OpenKumi is a beta. It still changes from one version to the next, and some things may not work yet. When something goes wrong, tell us in an issue on GitHub.':
+    'Quase: o OpenKumi está em beta. Ele ainda muda de uma versão para a outra, e algumas coisas podem não funcionar ainda. Quando algo der errado, conte para a gente numa issue no GitHub.',
   'Is it free?': 'É grátis?',
   'Yes. OpenKumi is <a>open source under the MIT License</a>. Your bots run on a subscription you already have (Claude, ChatGPT or Grok), on free local models, or on an OpenAI-compatible API you pay for yourself. The limits of your plan still apply.':
     'Sim. O OpenKumi é <a>de código aberto, sob a licença MIT</a>. Seus bots funcionam com uma assinatura que você já tem (Claude, ChatGPT ou Grok), com modelos locais gratuitos ou com uma API compatível com a OpenAI que você paga por conta própria. Os limites do seu plano continuam valendo.',
@@ -216,7 +216,7 @@ export const pt: Record<string, string> = {
   'Free and open source. No account to make.': 'Gratuito e de código aberto. Sem criar conta.',
   'Also for': 'Também para',
   'iPhone · TestFlight beta': 'iPhone · beta no TestFlight',
-  'It is early, and it changes from one version to the next. When something goes wrong, <a>tell us on GitHub</a>.': 'Ainda é cedo, e ele muda de uma versão para a outra. Quando algo der errado, <a>conte para a gente no GitHub</a>.',
+  'It still changes from one version to the next. When something goes wrong, <a>tell us on GitHub</a>.': 'Ele ainda muda de uma versão para a outra. Quando algo der errado, <a>conte para a gente no GitHub</a>.',
   'The Windows and Linux apps are installed and tried automatically with every release, but nobody has used them day to day yet. Every file, with its checksum, is in the <a>newest release</a>.':
     'Os apps para Windows e Linux são instalados e testados automaticamente a cada versão, mas ainda ninguém os usou no dia a dia. Todos os arquivos, com o checksum de cada um, estão na <a>versão mais recente</a>.',
   'Download for {system}': 'Baixar para {system}',

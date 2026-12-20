@@ -56,7 +56,7 @@ export function Gate({ starter }: { starter?: string }) {
       <div className="set-scroll">
         <div className="set-column">
           <div className="gate-head">
-            <h1>OpenKumi <span className="alpha-badge">{t('Alpha')}</span></h1>
+            <h1>OpenKumi <span className="beta-badge">{t('Beta')}</span></h1>
             <p role="status">{waiting && <span className="spinner" />}{lead}</p>
             {someoneElse && local.first && <button onClick={() => void desktop.open('local', local.first).catch(() => {})}>{t('Show {name}’s bots instead', { name: shownName(local.first) })}</button>}
           </div>

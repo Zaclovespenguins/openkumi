@@ -450,7 +450,7 @@
   scroll-margin-top: 92px;
 }
 .prose .before .lab {
-  color: var(--alpha);
+  color: var(--beta);
   font-size: 13px;
   font-weight: 800;
   letter-spacing: 0.06em;

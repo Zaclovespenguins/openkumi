@@ -352,7 +352,7 @@ More for the same bot, each with its superpower switched on first:
 :::
 
 :::know
-- **OpenKumi is alpha.** Things change from release to release, and some will break.
+- **OpenKumi is a beta.** Things change from release to release, and some may break.
 - **Your computer does the work.** The brief, the watch and the proactive updates happen only while
   the computer that runs your bots is on, awake and running OpenKumi.
 - **It knows only what you tell it**, and the calendars you let it see. A gift you bought without

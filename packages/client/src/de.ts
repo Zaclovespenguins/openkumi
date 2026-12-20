@@ -774,8 +774,8 @@ export const de: Translations = {
   '{count, plural, one {About {count} hour left} other {About {count} hours left}}': '{count, plural, one {Noch etwa {count} Stunde} other {Noch etwa {count} Stunden}}',
   'Private until {when}, then public': 'Privat bis {when}, dann öffentlich',
   '{privacy} on {channel}': '{privacy} auf {channel}',
-  // packages/shared: alpha.ts
-  'OpenKumi is in alpha. It is early: it changes from one version to the next, and some things will not work yet.': 'OpenKumi ist noch in der Alpha. Es ist früh: Es ändert sich von Version zu Version, und manches funktioniert noch nicht.',
+  // packages/shared: beta.ts
+  'OpenKumi is in beta. It still changes from one version to the next, and some things may not work yet.': 'OpenKumi ist in der Beta. Es ändert sich noch von Version zu Version, und manches funktioniert vielleicht noch nicht.',
   // packages/shared: telemetry.ts
   'Help make OpenKumi better': 'Hilf mit, OpenKumi besser zu machen',
   'OpenKumi is new, and the people who make it cannot see how it is used or where it breaks. If you agree, the computer that runs your bots tells them.': 'OpenKumi ist neu, und die Leute, die es machen, sehen nicht, wie es genutzt wird oder wo es hakt. Wenn du zustimmst, teilt es ihnen der Computer mit, auf dem deine Bots laufen.',

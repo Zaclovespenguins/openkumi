@@ -32,7 +32,7 @@ export const RELEASES_URL = `${GITHUB_URL}/releases/latest`
 export const DOWNLOAD_URL = `${RELEASES_URL}/download/OpenKumi-mac-arm64.dmg`
 /**
  * The iPhone app: the public link of its TestFlight beta (the group "Public beta",
- * docs/mobile-releases.md). It is not in the App Store while OpenKumi is an alpha.
+ * docs/mobile-releases.md). It is not in the App Store while OpenKumi is a beta.
  */
 export const IPHONE_BETA_URL = 'https://testflight.apple.com/join/dvcBQvNu'
 /**
@@ -80,7 +80,7 @@ export const DOWNLOADS = [
   },
 ] as const
 export const LICENSE_URL = `${GITHUB_URL}/blob/main/LICENSE`
-/** Where to say what went wrong, which matters while OpenKumi is an alpha. */
+/** Where to say what went wrong, which matters while OpenKumi is a beta. */
 export const ISSUES_URL = `${GITHUB_URL}/issues`
 
 /** A line in one of the menu's lists: where it goes, what it is, and its tile. */

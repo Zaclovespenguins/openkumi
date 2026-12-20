@@ -102,7 +102,7 @@ const vs = (rival: string) => t('OpenKumi vs {rival}', { rival })
         <a class="brand" href={link('/')} aria-label={t('{name} home', { name: SITE_NAME })}>
           <Mascot id="logo" crop="fit" class="logo" />
           <span>{SITE_NAME}</span>
-          <span class="alpha">{t('Alpha')}</span>
+          <span class="beta">{t('Beta')}</span>
         </a>
         <!-- Each list is a <details>, so it opens without the script too. With it, a list opens under
              the pointer, and closes on Escape, on a click elsewhere and when a link is followed. -->
@@ -238,7 +238,7 @@ const vs = (rival: string) => t('OpenKumi vs {rival}', { rival })
           <a class="brand" href={link('/')}>
             <Mascot id="logo-foot" crop="fit" class="logo" />
             <span>{SITE_NAME}</span>
-            <span class="alpha">{t('Alpha')}</span>
+            <span class="beta">{t('Beta')}</span>
           </a>
           <p>{rich('<free>Free and open source</free> under the <license>MIT License</license>. © 2026 Juan Cruz Martinez.', { free: (inside: unknown) => <a href={link('/open-source')}>{inside}</a>, license: (inside: unknown) => <a href={LICENSE_URL}>{inside}</a> })}</p>
           <div class="socials">
@@ -886,7 +886,7 @@ const vs = (rival: string) => t('OpenKumi vs {rival}', { rival })
     color: #fff;
   }
   /* Where the bar gets short, GitHub is its mark alone (its link still says its name to a screen
-     reader); below that the name, its alpha badge, four links, the languages and two buttons no
+     reader); below that the name, its beta badge, four links, the languages and two buttons no
      longer fit on one line, in the longest of the languages: the links go into the menu, the
      languages and GitHub with them. */
   @media (max-width: 1180px) {

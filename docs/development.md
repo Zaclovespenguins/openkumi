@@ -286,7 +286,7 @@ places. A version given to other people points them at its own:
   its App Store Connect app. A version of your own needs its own Apple developer account, app id
   and Expo project, or it fetches OpenKumi's updates.
 - **Links.** The apps' **Report a problem** goes to OpenKumi's issues (`ISSUES_URL` in
-  `packages/shared/src/alpha.ts`), and the privacy policy and the list of reports to
+  `packages/shared/src/beta.ts`), and the privacy policy and the list of reports to
   openkumi.ai (`packages/shared/src/telemetry.ts`).
 - **The name.** The license is about the code and says nothing about names. A version of your
   own goes by a name of its own, so that nobody takes it for OpenKumi and its problems reach you.

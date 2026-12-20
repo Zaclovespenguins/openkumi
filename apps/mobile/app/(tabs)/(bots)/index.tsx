@@ -22,7 +22,7 @@ import { useBotOrder } from '@openkumi/client/bots'
 import { useSync } from '@openkumi/client/sync'
 import { startingNote } from '@openkumi/client/serverUpdate'
 import { rowLine } from '@openkumi/client/today'
-import { AppTitle } from '../../../src/Alpha'
+import { AppTitle } from '../../../src/Beta'
 import { Glyph } from '../../../src/icons'
 import { setPref, usePrefs } from '../../../src/prefs'
 import { forget, useSession } from '../../../src/session'
@@ -185,7 +185,7 @@ export default function Home() {
             : t('Connecting…')
     return (
       <View style={styles.center}>
-        {/* Back to the name and that it is an alpha, when the greeting stood here before (a server that was reached, then updated out of reach). */}
+        {/* Back to the name and that it is a beta, when the greeting stood here before (a server that was reached, then updated out of reach). */}
         <Stack.Screen options={{ title: 'OpenKumi', headerTitle: () => <AppTitle /> }} />
         {header}
         {/* One too old for this app can still be asked to update, from here. */}
@@ -365,7 +365,7 @@ export default function Home() {
   return (
     <>
       {header}
-      <TabTitle title={t('Bots')} alpha />
+      <TabTitle title={t('Bots')} beta />
       <SyncNote sync={sync} />
       <SortableList
         // The list places its rows by one height: at another text size it starts over with the new one.

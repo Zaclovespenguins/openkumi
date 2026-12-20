@@ -78,7 +78,7 @@ export const SEARCH: { page: PageId; id: string; title: string; also?: string; s
   { page: 'advanced', id: 'delete-chats', title: t('Delete all conversations'), also: tx('search words', 'chats history') },
   { page: 'privacy', id: 'telemetry', title: t('Send how OpenKumi is used and what goes wrong'), also: tx('search words', 'telemetry analytics usage errors crash reports tracking data posthog privacy id') },
   { page: 'about', id: 'version', title: t('Version') },
-  { page: 'about', id: 'alpha', title: t('Alpha'), also: tx('search words', 'early preview beta report problem bug issue feedback github') },
+  { page: 'about', id: 'beta', title: t('Beta'), also: tx('search words', 'early preview test report problem bug issue feedback github') },
   { page: 'about', id: 'app-update', title: t('Updates'), also: tx('search words', 'update check new version restart upgrade download app server') },
   { page: 'about', id: 'server-auto-update', title: t('Update by itself'), also: tx('search words', 'automatic auto update server upgrade') },
 ]

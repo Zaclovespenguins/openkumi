@@ -5,7 +5,7 @@ import type { Bot, PairedComputer, ProviderInfo, Settings } from '@openkumi/shar
 import { SCREEN_KEYS } from '@openkumi/shared/desktop'
 import type { EnvironmentReport, EnvironmentStatus, LocalEnvironment, RemoteEnvironment } from '@openkumi/shared/desktop'
 import { shownName, typedName } from '@openkumi/shared/people'
-import { ALPHA_NOTE, ISSUES_URL } from '@openkumi/shared/alpha'
+import { BETA_NOTE, ISSUES_URL } from '@openkumi/shared/beta'
 import qrcode from 'qrcode-generator'
 import { type Answer, KIND_NAMES, kindOf, ordered } from '@openkumi/client/addresses'
 import { BOT_SORTS, botById, useBotOrder } from '@openkumi/client/bots'
@@ -1080,11 +1080,11 @@ function AboutPage() {
   return (
     <Page>
       <Section title="OpenKumi">
-        {fact(t('Version'), <>{about.version} <span className="alpha-badge">{t('Alpha')}</span></>, 'version')}
+        {fact(t('Version'), <>{about.version} <span className="beta-badge">{t('Beta')}</span></>, 'version')}
         <Row
-          id="alpha"
-          title={t('Alpha')}
-          description={t(ALPHA_NOTE)}
+          id="beta"
+          title={t('Beta')}
+          description={t(BETA_NOTE)}
           control={<a className="button" href={ISSUES_URL} target="_blank" rel="noreferrer">{t('Report a problem')}</a>}
         />
         {fact(t('Runs with'), t('Node.js {version} on {platform}', { version: about.node.replace(/^v/, ''), platform: about.platform }))}

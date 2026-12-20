@@ -18,7 +18,7 @@ ShortDescription: A free, open-source desktop app for AI bots that live on your 
 Description: |-
   OpenKumi is a desktop app where you keep a small team of AI bots. Each bot has one conversation, its own memory and files, and its own web browser that stays signed in.
   The bots run on your own computer, using the Claude, ChatGPT or Grok plan you already pay for, or a local model through Ollama or LM Studio. There is no account to make and no API key to buy.
-  OpenKumi is in alpha.
+  OpenKumi is in beta.
 Moniker: openkumi
 Tags:
 - ai

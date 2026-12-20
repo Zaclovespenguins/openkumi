@@ -306,10 +306,10 @@ export const fr: Translations = {
   'Reconnecting…': 'Reconnexion…',
   'This phone is not paired.': 'Ce téléphone n’est pas associé.',
 
-  // src/Alpha.tsx
-  'Alpha': 'Alpha',
-  'ALPHA': 'ALPHA',
-  'OpenKumi, alpha': 'OpenKumi, alpha',
+  // src/Beta.tsx
+  'Beta': 'Bêta',
+  'BETA': 'BÊTA',
+  'OpenKumi, beta': 'OpenKumi, bêta',
 
   // src/Telemetry.tsx
   'Sent': 'Envoyé',

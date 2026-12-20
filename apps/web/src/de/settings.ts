@@ -204,7 +204,7 @@ export const de: Translations = {
   'Removes what was said with every bot, the earlier conversations included. Bots, their files and their memory are kept.': 'Löscht alles, was mit jedem Bot gesagt wurde, auch die früheren Unterhaltungen. Die Bots, ihre Dateien und ihr Gedächtnis bleiben erhalten.',
   // Settings.tsx: About
   'Version': 'Version',
-  'Alpha': 'Alpha',
+  'Beta': 'Beta',
   'Report a problem': 'Problem melden',
   'Runs with': 'Läuft mit',
   'Node.js {version} on {platform}': 'Node.js {version} auf {platform}',
@@ -273,7 +273,7 @@ export const de: Translations = {
   'search words::chats history': 'chats verlauf unterhaltungen history',
   'Send how OpenKumi is used and what goes wrong': 'Senden, wie OpenKumi genutzt wird und was schiefgeht',
   'search words::telemetry analytics usage errors crash reports tracking data posthog privacy id': 'telemetrie analyse statistik nutzung fehler absturz absturzberichte berichte tracking daten posthog datenschutz id telemetry analytics usage errors crash reports data privacy',
-  'search words::early preview beta report problem bug issue feedback github': 'früh vorschau beta problem melden fehler bug feedback rückmeldung github early preview report issue',
+  'search words::early preview test report problem bug issue feedback github': 'früh vorschau test problem melden fehler bug feedback rückmeldung github early preview report issue',
   'Updates': 'Updates',
   'search words::update check new version restart upgrade download app server': 'update aktualisieren prüfen neue version neustart neu starten herunterladen app server check new restart upgrade download',
   'Update by itself': 'Automatisch aktualisieren',

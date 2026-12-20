@@ -1,7 +1,7 @@
 // Which OpenKumi this is, on the phone and on the server it is paired with.
 import { Linking } from 'react-native'
 import Constants from 'expo-constants'
-import { ALPHA_NOTE, ISSUES_URL } from '@openkumi/shared/alpha'
+import { BETA_NOTE, ISSUES_URL } from '@openkumi/shared/beta'
 import { PRIVACY_POLICY_URL } from '@openkumi/shared/telemetry'
 import { useStore } from '@openkumi/client/store'
 import { locale, t } from '@openkumi/client/i18n'
@@ -18,7 +18,7 @@ export default function About() {
   const serverUpdate = useUpdateRows(server?.name ?? t('The server'))
   return (
     <SettingsPage title={t('About')}>
-      <Section title={t('Alpha')} footer={ALPHA_NOTE}>
+      <Section title={t('Beta')} footer={BETA_NOTE}>
         <Row label={t('Report a problem')} tone="action" accessibilityHint={t('Opens OpenKumi’s issues on GitHub')} onPress={() => void Linking.openURL(ISSUES_URL)} />
       </Section>
 

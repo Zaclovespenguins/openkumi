@@ -26,8 +26,8 @@ export const pt: Record<string, string> = {
   'Keep the copyright line and the license text with every copy, and with any large part of the code you take. The line is **Copyright (c) 2026 Juan Cruz Martinez**, who makes OpenKumi.':
     'Manter a linha de copyright e o texto da licença em cada cópia, e em qualquer parte grande do código que você aproveitar. A linha é **Copyright (c) 2026 Juan Cruz Martinez**, criador do OpenKumi.',
   'You get no warranty': 'Você não tem garantia',
-  'OpenKumi comes “as is”: if something goes wrong, those who made it are not liable for it. It is also an alpha, so expect rough edges.':
-    'O OpenKumi vem “no estado em que se encontra”: se algo der errado, quem o fez não responde por isso. Ele também está em alfa, então conte com algumas imperfeições.',
+  'OpenKumi comes “as is”: if something goes wrong, those who made it are not liable for it. It is also a beta, so expect rough edges.':
+    'O OpenKumi vem “no estado em que se encontra”: se algo der errado, quem o fez não responde por isso. Ele também está em beta, então conte com algumas imperfeições.',
   'That is all of it: no fee, no registration, no limit on people or computers, and no duty to publish what you change. The [Open Source Initiative](https://opensource.org/license/mit) approves the MIT License, and this is a plain reading of it, not legal advice. For a decision that matters to your business, read [the license]({license}) itself, or ask a lawyer.':
     'É só isso: nenhuma taxa, nenhum cadastro, nenhum limite de pessoas ou computadores e nenhuma obrigação de publicar o que você alterar. A [Open Source Initiative](https://opensource.org/license/mit) aprova a licença MIT, e esta é uma leitura simples dela, não uma orientação jurídica. Para uma decisão que importe para o seu negócio, leia o próprio [texto da licença]({license}) (em inglês), ou consulte um advogado.',
 
@@ -122,8 +122,8 @@ export const pt: Record<string, string> = {
   'No. The code is public, and what your bots keep is not: their memory, conversations and files are plain files on the computer that runs them. What leaves that computer, and to whom, is on [Where your data goes](/your-data), and the code is there to check it against.':
     'Não. O código é público, e o que seus bots guardam, não: a memória, as conversas e os arquivos deles são arquivos simples no computador que os roda. O que sai desse computador, e para quem, está em [Para onde vão seus dados](/pt/your-data), e o código está lá para você conferir.',
   'Is there a warranty, or support?': 'Tem garantia ou suporte?',
-  'No warranty: the license gives OpenKumi “as is”, and it is still an alpha. Help is the [documentation](https://docs.openkumi.ai) and the [issues on GitHub]({issues}), where problems are reported and answered in the open.':
-    'Garantia, não: a licença entrega o OpenKumi “no estado em que se encontra”, e ele ainda está em alfa. A ajuda está na [documentação](https://docs.openkumi.ai) (em inglês) e nas [issues do GitHub]({issues}), onde os problemas são relatados e respondidos à vista de todos.',
+  'No warranty: the license gives OpenKumi “as is”, and it is still a beta. Help is the [documentation](https://docs.openkumi.ai) and the [issues on GitHub]({issues}), where problems are reported and answered in the open.':
+    'Garantia, não: a licença entrega o OpenKumi “no estado em que se encontra”, e ele ainda está em beta. A ajuda está na [documentação](https://docs.openkumi.ai) (em inglês) e nas [issues do GitHub]({issues}), onde os problemas são relatados e respondidos à vista de todos.',
   'Who makes OpenKumi?': 'Quem faz o OpenKumi?',
   'Juan Cruz Martinez, whose name is on the copyright line. Anyone can report a problem or send a change on GitHub.':
     'Juan Cruz Martinez, cujo nome está na linha de copyright. Qualquer pessoa pode relatar um problema ou enviar uma mudança no GitHub.',

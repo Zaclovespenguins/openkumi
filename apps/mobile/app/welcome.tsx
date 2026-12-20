@@ -9,11 +9,11 @@ import { type Href, useRouter } from 'expo-router'
 import * as Haptics from 'expo-haptics'
 import { Canvas, Circle, RadialGradient, vec } from '@shopify/react-native-skia'
 import type { Look } from '@openkumi/shared'
-import { ALPHA_NOTE, ISSUES_URL } from '@openkumi/shared/alpha'
+import { BETA_NOTE, ISSUES_URL } from '@openkumi/shared/beta'
 import { PRIVACY_POLICY_URL } from '@openkumi/shared/telemetry'
 import { BODY_COLORS, describeLook, surprise } from '@openkumi/client/mascot'
 import { note } from '@openkumi/client/telemetry'
-import { AlphaBadge } from '../src/Alpha'
+import { BetaBadge } from '../src/Beta'
 import { Glyph, type GlyphName } from '../src/icons'
 import { Mascot } from '../src/Mascot'
 import { useAppearance, useTheme } from '../src/theme'
@@ -187,7 +187,7 @@ export default function Welcome() {
         <View style={styles.words}>
           <View style={styles.eyebrowRow}>
             <Text style={[styles.eyebrow, { color: theme.muted }]}>{t('Welcome to OpenKumi')}</Text>
-            <AlphaBadge />
+            <BetaBadge />
           </View>
           <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>{t('Your own crew\nof AI bots')}</Text>
           <Text style={[styles.lead, { color: theme.muted }]}>
@@ -217,8 +217,8 @@ export default function Welcome() {
             <Glyph name="chevron" size={18} color={theme.faint} weight={2} />
           </Pressable>
         ))}
-        <Text style={[styles.alpha, { color: theme.muted }]}>
-          {ALPHA_NOTE}{' '}
+        <Text style={[styles.beta, { color: theme.muted }]}>
+          {BETA_NOTE}{' '}
           <Text accessibilityRole="link" style={{ color: theme.text, textDecorationLine: 'underline' }} onPress={() => void Linking.openURL(ISSUES_URL)}>{t('Report a problem')}</Text>
           {' · '}
           <Text accessibilityRole="link" style={{ color: theme.text, textDecorationLine: 'underline' }} onPress={() => void Linking.openURL(PRIVACY_POLICY_URL)}>{t('Privacy policy')}</Text>
@@ -247,5 +247,5 @@ const styles = StyleSheet.create({
   icon: { width: 46, height: 46, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   startTitle: { fontSize: 17, fontWeight: '600' },
   startDetail: { fontSize: 14, lineHeight: 19 },
-  alpha: { fontSize: 13, lineHeight: 18, textAlign: 'center', paddingHorizontal: 8, marginTop: 8 },
+  beta: { fontSize: 13, lineHeight: 18, textAlign: 'center', paddingHorizontal: 8, marginTop: 8 },
 })

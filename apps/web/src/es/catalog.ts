@@ -347,7 +347,7 @@ export const es: Translations = {
   'For a bot you use through your other bots': 'Para un bot que usas a través de tus otros bots',
   'Show {name} in the sidebar': 'Mostrar a {name} en la barra lateral',
   'Settings for {name}': 'Ajustes de {name}',
-  'Alpha': 'Alfa',
+  'Beta': 'Beta',
   'New bot': 'Bot nuevo',
   'Fold the bots you hid': 'Plegar los bots que ocultaste',
   'Show the bots you hid: ones you use through your other bots': 'Mostrar los bots que ocultaste: los que usas a través de tus otros bots',
