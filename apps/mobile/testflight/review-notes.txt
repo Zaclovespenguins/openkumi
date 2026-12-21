@@ -10,6 +10,6 @@ CarPlay: the app is a voice-based conversational app (entitlement com.apple.deve
 
 Permissions: Local Network (to reach the person's computer), Camera (to scan the pairing code and take photos to send), Microphone (dictation, which is written down on the iPhone itself, and calls with a bot), Photos (to choose photos to send). Background audio keeps a call going while the screen is locked.
 
-Usage and error reports are only sent if the person agrees, and the computer sends them, not the phone. The app is an alpha and says so on its welcome screen; it is meant for TestFlight now and the App Store later.
+Usage and error reports are only sent if the person agrees, and the computer sends them, not the phone. The app is a beta and says so on its welcome screen; it is meant for TestFlight now and the App Store later.
 
 The source code is public: https://github.com/jcmartinezdev/openkumi

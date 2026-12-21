@@ -5,7 +5,7 @@
 // two alike, though only a computer can run the bots, and so only it asks that.
 import { type CSSProperties, type ComponentProps, type RefObject, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { Look } from '@openkumi/shared'
-import { ALPHA_NOTE, ISSUES_URL } from '@openkumi/shared/alpha'
+import { BETA_NOTE, ISSUES_URL } from '@openkumi/shared/beta'
 import { BODY_COLORS, describeLook, surprise } from '@openkumi/client/mascot'
 import { richText, t } from '@openkumi/client/i18n'
 import { note, screen } from '@openkumi/client/telemetry'
@@ -330,7 +330,7 @@ export function Welcome({ starter }: { starter?: string }) {
               </div>
             ) : (
               <div className="welcome-words">
-                <p className="welcome-eyebrow">{richText('Welcome to OpenKumi <badge>Alpha</badge>', { badge: (s) => <span className="alpha-badge">{s}</span> })}</p>
+                <p className="welcome-eyebrow">{richText('Welcome to OpenKumi <badge>Beta</badge>', { badge: (s) => <span className="beta-badge">{s}</span> })}</p>
                 <h1>{richText('Your own crew<br/>of AI bots', { br: () => <br /> })}</h1>
                 <p className="welcome-lead">
                   {t('They get things done for you, each with its own memory and its own browser. Run them on this computer, or on another one of yours and work with them from here.')}
@@ -366,7 +366,7 @@ export function Welcome({ starter }: { starter?: string }) {
               ))}
             </section>
           )}
-          <p className="welcome-alpha">{t(ALPHA_NOTE)} <a href={ISSUES_URL} target="_blank" rel="noreferrer">{t('Report a problem')}</a></p>
+          <p className="welcome-beta">{t(BETA_NOTE)} <a href={ISSUES_URL} target="_blank" rel="noreferrer">{t('Report a problem')}</a></p>
         </div>
       </div>
     </div>

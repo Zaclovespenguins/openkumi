@@ -12,7 +12,7 @@ import { answerApproval } from '@openkumi/client/approvals'
 import { type AttentionMark, MARK_WORDS } from '@openkumi/client/attention'
 import { WHOLE_CARDS, type Waiting } from '@openkumi/client/today'
 import { t } from '@openkumi/client/i18n'
-import { AlphaBadge } from './Alpha'
+import { BetaBadge } from './Beta'
 import { BotHead } from './Mascot'
 import { type Theme, useTheme } from './theme'
 
@@ -28,9 +28,9 @@ export function MarkPill({ mark, theme, small = false }: { mark: 'needs' | 'read
 
 /**
  * A tab's title, where a screen's title goes: on the left of the bar, beside its buttons (`buttons`
- * is how many). On the bots' tab, that OpenKumi is an alpha is said beside it (`alpha`).
+ * is how many). On the bots' tab, that OpenKumi is a beta is said beside it (`beta`).
  */
-export function TabTitle({ title, alpha = false, buttons = 1 }: { title: string; alpha?: boolean; buttons?: number }) {
+export function TabTitle({ title, beta = false, buttons = 1 }: { title: string; beta?: boolean; buttons?: number }) {
   const theme = useTheme()
   const { width } = useWindowDimensions()
   return (
@@ -39,10 +39,10 @@ export function TabTitle({ title, alpha = false, buttons = 1 }: { title: string;
       <Stack.Screen options={{ title: '', headerBackTitle: title, headerTitle: () => null }} />
       <Stack.Toolbar placement="left">
         <Stack.Toolbar.View hidesSharedBackground>
-          <View accessible accessibilityRole="header" accessibilityLabel={alpha ? `${title}. ${t('OpenKumi, alpha')}` : title} style={[styles.title, { maxWidth: width - 48 - 44 * buttons }]}>
+          <View accessible accessibilityRole="header" accessibilityLabel={beta ? `${title}. ${t('OpenKumi, beta')}` : title} style={[styles.title, { maxWidth: width - 48 - 44 * buttons }]}>
             {/* A bar is one line high: its words grow with the phone's text size only as far as they fit it. */}
             <Text maxFontSizeMultiplier={1.25} style={[styles.greeting, { color: theme.text }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{title}</Text>
-            {alpha && <AlphaBadge />}
+            {beta && <BetaBadge />}
           </View>
         </Stack.Toolbar.View>
       </Stack.Toolbar>

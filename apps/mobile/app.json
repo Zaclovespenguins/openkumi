@@ -4,7 +4,7 @@
     "slug": "openkumi",
     "owner": "goto-lcs-ug",
     "scheme": "openkumi",
-    "version": "0.0.31",
+    "version": "0.1.0",
     "runtimeVersion": {
       "policy": "fingerprint"
     },

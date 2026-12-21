@@ -36,7 +36,7 @@ export function linkLabel(lang: Language, { href, label }: { href: string; label
 export const TERMS = [
   { title: msg('You may'), color: 'var(--mint)', text: msg('Use OpenKumi for anything, at home or at work. Read and change the code, copy it and give it away, sell it or ship it inside something you sell, and put your own version under other terms.') },
   { title: msg('You must'), color: 'var(--sky)', text: msg('Keep the copyright line and the license text with every copy, and with any large part of the code you take. The line is **Copyright (c) 2026 Juan Cruz Martinez**, who makes OpenKumi.') },
-  { title: msg('You get no warranty'), color: 'var(--berry)', text: msg('OpenKumi comes “as is”: if something goes wrong, those who made it are not liable for it. It is also an alpha, so expect rough edges.') },
+  { title: msg('You get no warranty'), color: 'var(--berry)', text: msg('OpenKumi comes “as is”: if something goes wrong, those who made it are not liable for it. It is also a beta, so expect rough edges.') },
 ]
 export const TERMS_NOTE = msg('That is all of it: no fee, no registration, no limit on people or computers, and no duty to publish what you change. The [Open Source Initiative](https://opensource.org/license/mit) approves the MIT License, and this is a plain reading of it, not legal advice. For a decision that matters to your business, read [the license]({license}) itself, or ask a lawyer.')
 
@@ -124,6 +124,6 @@ export const FAQ = [
   { question: msg('Do I have to publish my changes?'), answer: msg('No. The MIT License does not ask for that. You may keep a changed version to yourself, or ship it as a closed product. Only the copyright line and the license have to go with it.') },
   { question: msg('Is the iPhone app open source too?'), answer: msg('Yes. Its source is in the same repository, in `apps/mobile`, under the same license. The app itself is a public beta on TestFlight. To build and install your own copy you need an Apple developer account.') },
   { question: msg('Does open source mean my bots’ data is public?'), answer: msg('No. The code is public, and what your bots keep is not: their memory, conversations and files are plain files on the computer that runs them. What leaves that computer, and to whom, is on [Where your data goes](/your-data), and the code is there to check it against.') },
-  { question: msg('Is there a warranty, or support?'), answer: msg('No warranty: the license gives OpenKumi “as is”, and it is still an alpha. Help is the [documentation](https://docs.openkumi.ai) and the [issues on GitHub]({issues}), where problems are reported and answered in the open.') },
+  { question: msg('Is there a warranty, or support?'), answer: msg('No warranty: the license gives OpenKumi “as is”, and it is still a beta. Help is the [documentation](https://docs.openkumi.ai) and the [issues on GitHub]({issues}), where problems are reported and answered in the open.') },
   { question: msg('Who makes OpenKumi?'), answer: msg('Juan Cruz Martinez, whose name is on the copyright line. Anyone can report a problem or send a change on GitHub.') },
 ]

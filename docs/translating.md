@@ -176,7 +176,7 @@ The words it keeps to:
 | follow (a thread) | seguir |
 | queue · Send now | cola · Enviar ya |
 | reaction | reacción |
-| alpha | alfa |
+| beta | beta |
 | Add · Remove · Delete | Añadir · Quitar · Eliminar |
 | Save · Cancel · Done · Close | Guardar · Cancelar · Listo · Cerrar |
 | Edit · Copy · Copied | Editar · Copiar · Copiado |
@@ -242,7 +242,7 @@ The words it keeps to:
 | queue · Send now | Warteschlange · Jetzt senden |
 | reaction | Reaktion |
 | hand-over | Übergabe |
-| alpha | Alpha |
+| beta | Beta |
 | Add · Remove · Delete | Hinzufügen · Entfernen · Löschen |
 | Save · Cancel · Done · Close | Speichern · Abbrechen · Fertig · Schließen |
 | Edit · Copy · Copied | Bearbeiten · Kopieren · Kopiert |
@@ -308,7 +308,7 @@ The words it keeps to:
 | queue · Send now | file d’attente · Envoyer maintenant |
 | reaction | réaction |
 | hand-over | passation |
-| alpha | alpha |
+| beta | bêta |
 | Add · Remove · Delete | Ajouter · Retirer · Supprimer |
 | Save · Cancel · Done · Close | Enregistrer · Annuler · Terminé · Fermer |
 | Edit · Copy · Copied · Undo | Modifier · Copier · Copié · Défaire |
@@ -376,7 +376,7 @@ The words it keeps to:
 | queue · Send now | fila · Enviar agora |
 | reaction | reação |
 | hand-over | repasse |
-| alpha | alfa |
+| beta | beta |
 | Add · Remove · Delete | Adicionar · Remover · Excluir |
 | Save · Cancel · Done · Close | Salvar · Cancelar · Concluído · Fechar |
 | Edit · Copy · Copied | Editar · Copiar · Copiado |

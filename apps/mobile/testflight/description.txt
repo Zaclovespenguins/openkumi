@@ -4,4 +4,4 @@ This is the iPhone app. It talks to OpenKumi on your computer, so you need that 
 
 From the phone you can chat with your bots, send them photos and files, dictate, call a bot and talk with it (from your car too, through CarPlay), watch or take over a bot's browser, and set up automations.
 
-OpenKumi is in alpha: it changes from one version to the next, and some things will not work yet. Tell us what breaks: take a screenshot to send feedback through TestFlight, or open an issue at github.com/jcmartinezdev/openkumi/issues.
+OpenKumi is in beta: it still changes from one version to the next, and some things may not work yet. Tell us what breaks: take a screenshot to send feedback through TestFlight, or open an issue at github.com/jcmartinezdev/openkumi/issues.

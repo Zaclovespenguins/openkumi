@@ -40,7 +40,7 @@ export const fr: Translations = {
   'Main assistant': 'Assistant principal',
 
   // app/settings/about.tsx
-  'Alpha': 'Alpha',
+  'Beta': 'Bêta',
   'Report a problem': 'Signaler un problème',
   'Opens OpenKumi’s issues on GitHub': 'Ouvre les tickets d’OpenKumi sur GitHub',
   'Most updates arrive by themselves and are used the next time the app starts. Bigger ones come as a new version, through TestFlight.': 'La plupart des mises à jour arrivent d’elles-mêmes et s’appliquent au prochain démarrage de l’app. Les plus importantes arrivent sous forme de nouvelle version, via TestFlight.',

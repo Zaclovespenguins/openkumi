@@ -256,7 +256,7 @@ enabling them. Its creator, Peter Steinberger, put the stakes plainly in April 2
 can run tools, hold credentials and install plugins is safe by default."
 
 That holds for OpenKumi too. Its walls are how it works, not settings to add, but they are not
-guarantees. OpenKumi is an alpha, and its [Known limits](https://docs.openkumi.ai/security/limits/)
+guarantees. OpenKumi is a beta, and its [Known limits](https://docs.openkumi.ai/security/limits/)
 say what it does not protect against: a bot that reads something written to mislead it can still
 be talked into misusing what its tools and sign-ins allow, the engines are not run inside an
 operating-system sandbox, and on Antigravity, what your own Antigravity settings let run without

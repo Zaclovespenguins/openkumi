@@ -111,7 +111,7 @@ export const pt: Translations = {
   'This computer is set to reduce motion, so they keep still. Click one for a new outfit.':
     'Este computador está com “Reduzir movimento” ativado, então eles ficam parados. Clique em um para trocar a roupa dele.',
   'Click one for a new outfit': 'Clique em um para trocar a roupa dele',
-  'Welcome to OpenKumi <badge>Alpha</badge>': 'Boas-vindas ao OpenKumi <badge>Alfa</badge>',
+  'Welcome to OpenKumi <badge>Beta</badge>': 'Boas-vindas ao OpenKumi <badge>Beta</badge>',
   'Your own crew<br/>of AI bots': 'Sua própria equipe<br/>de bots de IA',
   'They get things done for you, each with its own memory and its own browser. Run them on this computer, or on another one of yours and work with them from here.':
     'Eles resolvem coisas para você, cada um com sua própria memória e seu próprio navegador. Rode-os neste computador, ou em outro seu, e trabalhe com eles daqui.',
@@ -240,7 +240,7 @@ export const pt: Translations = {
     '{name} roda um OpenKumi mais novo do que este app suporta. Atualize este app; depois disso, ele se conecta sozinho.',
   '{name} cannot be reached. Still trying…': 'Não foi possível acessar {name}. Tentando de novo…',
   'Connecting to {name}…': 'Conectando a {name}…',
-  'Alpha': 'Alfa',
+  'Beta': 'Beta',
   'Show {name}’s bots instead': 'Mostrar os bots de {name} em vez disso',
 
   // main.tsx

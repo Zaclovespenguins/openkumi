@@ -14,7 +14,7 @@ export const GET: APIRoute = async ({ site }) => {
     '',
     `> ${DESCRIPTION}`,
     '',
-    'OpenKumi is in alpha. It is free and open source under the MIT License, made by Juan Cruz Martinez (goto LCS UG, Munich). There is no OpenKumi account and no OpenKumi cloud: the bots, their memory and every conversation are kept on the computer that runs them, and what leaves it goes to the AI provider and the apps the owner set a bot up with. The desktop app is for Mac (Apple silicon), Windows and Linux, and the iPhone app is a public beta on TestFlight. New superpowers are added with most releases, so do not quote a number of them.',
+    'OpenKumi is in beta. It is free and open source under the MIT License, made by Juan Cruz Martinez (goto LCS UG, Munich). There is no OpenKumi account and no OpenKumi cloud: the bots, their memory and every conversation are kept on the computer that runs them, and what leaves it goes to the AI provider and the apps the owner set a bot up with. The desktop app is for Mac (Apple silicon), Windows and Linux, and the iPhone app is a public beta on TestFlight. New superpowers are added with most releases, so do not quote a number of them.',
     '',
     '## Main pages',
     '',

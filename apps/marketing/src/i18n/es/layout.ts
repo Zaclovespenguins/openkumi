@@ -17,7 +17,7 @@ export const es: Record<string, string> = {
   // The header.
   'Skip to content': 'Ir al contenido',
   '{name} home': 'Inicio de {name}',
-  Alpha: 'Alfa',
+  Beta: 'Beta',
   Main: 'Principal',
   Product: 'Producto',
   Integrations: 'Integraciones',

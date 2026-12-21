@@ -17,16 +17,16 @@
     conversation: {
       whole: [0, 0, 1, 1],
       // The sidebar: each bot, and the subagents of the open one under it.
-      bots: [0, 0.145, 0.36, 0.34],
+      bots: [0, 0.04, 0.23, 0.3],
       // The three "Start subagent" lines and the subagents' cards.
-      subagents: [0.33, 0.175, 0.53, 0.39],
+      subagents: [0.35, 0.165, 0.53, 0.395],
       // The table the answer was put together in, and the pick under it.
-      answer: [0.33, 0.54, 0.53, 0.3],
+      answer: [0.35, 0.565, 0.53, 0.28],
     },
     browser: {
       whole: [0, 0, 1, 1],
       // The pages it opened, and its live view floating over the chat at the bottom right.
-      live: [0.33, 0.5, 0.66, 0.41],
+      live: [0.35, 0.52, 0.64, 0.38],
     },
   }
 

@@ -24,8 +24,8 @@
 </p>
 
 > [!WARNING]
-> **OpenKumi is in alpha.** It is early: it changes from one version to the next, and some things
-> will not work yet. When something goes wrong,
+> **OpenKumi is in beta.** It still changes from one version to the next, and some things may not
+> work yet. When something goes wrong,
 > [tell us on GitHub](https://github.com/jcmartinezdev/openkumi/issues).
 
 <picture>

@@ -51,7 +51,7 @@ node scripts/testflight.mjs send 0.0.3 --wait 60                                
 ## The public beta
 
 The app is not in the App Store. Apple keeps betas out of it (guideline 2.2), and the app says it
-is an alpha. People get it through TestFlight instead, from the public link of the group
+is a beta. People get it through TestFlight instead, from the public link of the group
 **Public beta**: <https://testflight.apple.com/join/dvcBQvNu>. Up to 10,000 people can join, and
 they send feedback with a screenshot from the TestFlight app.
 

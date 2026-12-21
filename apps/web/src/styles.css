@@ -305,8 +305,8 @@ button.welcome-start:hover:not(:disabled) { background: linear-gradient(var(--ho
 .welcome-start strong { display: block; font-size: 15px; font-weight: 600; color: var(--text); }
 .welcome-start strong + span { display: block; font-size: 13px; line-height: 1.45; font-weight: 400; color: var(--muted); }
 .welcome-pairing { animation: rise 0.2s; }
-.welcome-alpha { margin-top: -16px; text-align: center; font-size: 12.5px; line-height: 1.5; color: var(--muted); text-wrap: pretty; }
-.welcome-alpha a { color: var(--text); }
+.welcome-beta { margin-top: -16px; text-align: center; font-size: 12.5px; line-height: 1.5; color: var(--muted); text-wrap: pretty; }
+.welcome-beta a { color: var(--text); }
 .welcome-back { align-self: flex-start; margin: -12px 0 -18px 4px; }
 /* Whether OpenKumi opens at login (LoginItem.tsx): asked in the welcome, under the same crew, and once on a computer set up before. */
 .welcome-back.login-back { position: fixed; top: 56px; left: 16px; margin: 0; z-index: 1; }
@@ -364,14 +364,14 @@ button.rail-tab:hover:not(:disabled), a.rail-tab:hover { background: none; color
 .panel-title { font-size: 15px; font-weight: 600; letter-spacing: -0.02em; }
 .panel-head button.icon { width: 28px; height: 28px; }
 .panel-head .sort button.icon.small { width: 28px; height: 28px; }
-/* OpenKumi is an alpha: said beside its name wherever the name stands as a title. */
-.alpha-badge {
+/* OpenKumi is a beta: said beside its name wherever the name stands as a title. */
+.beta-badge {
   display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border: none; border-radius: 99px; flex: none;
   vertical-align: middle; font-size: 10.5px; font-weight: 600; letter-spacing: 0.04em; line-height: 1; text-transform: uppercase;
   /* Darker (or, when dark, lighter) than --run itself, to be read at this size. */
   color: color-mix(in srgb, var(--run) 60%, var(--text)); background: color-mix(in srgb, var(--run) 14%, transparent);
 }
-.gate-head h1 .alpha-badge { margin-left: 4px; }
+.gate-head h1 .beta-badge { margin-left: 4px; }
 .side-scroll { flex: 1; overflow-y: auto; padding: 4px 8px 12px; }
 .group { margin-bottom: 2px; position: relative; }
 /* A bot dragged to another place in the list (the owner's own order): a line where it would go. */
@@ -2803,7 +2803,8 @@ p.model-reasoning { margin: 0; font-size: 12.5px; }
 .row.channel.unread .name { font-weight: 650; }
 .row.channel.tucked .name { color: var(--muted); font-weight: 500; }
 .row.channel.tucked:is(:hover, .active) .name { color: var(--text); }
-.row.side-empty { color: var(--faint); font-size: 12.5px; }
+/* The hint for a list with no channels yet: on as many lines as the sidebar needs, never cut off. */
+.row.side-empty { color: var(--faint); font-size: 12.5px; white-space: normal; line-height: 1.4; padding-block: 6px; }
 /* Something unread names you: an @ in a blue disc; else how many are unread. */
 .ch-at, .ch-count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--new); color: #fff; font-size: 11px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
 .ch-count { background: color-mix(in srgb, var(--new) 17%, transparent); color: color-mix(in srgb, var(--new) 72%, var(--text)); }

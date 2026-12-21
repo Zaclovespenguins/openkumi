@@ -30,8 +30,8 @@
   --lemon-soft: #fff3c9;
   --berry-soft: #ffe1ee;
   --peri-soft: #e4e8ff;
-  /* The alpha badge's word: the headphones' orange, dark enough to read on its tint. */
-  --alpha: #a8461a;
+  /* The beta badge's word: the headphones' orange, dark enough to read on its tint. */
+  --beta: #a8461a;
   --button: var(--ink);
   --button-text: #ffffff;
   --frame: var(--ink);
@@ -206,8 +206,8 @@ code {
   color: var(--muted);
 }
 
-/* OpenKumi is an alpha: said beside its name, in the first line of the page and before the download. */
-.alpha {
+/* OpenKumi is a beta: said beside its name, in the first line of the page and before the download. */
+.beta {
   display: inline-flex;
   align-items: center;
   height: 20px;

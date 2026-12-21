@@ -1,16 +1,16 @@
-// OpenKumi is an alpha, and the app says so beside its name: on the list of bots and on the welcome.
-// Settings › About says what that means (ALPHA_NOTE); the computer's app does the same.
+// OpenKumi is a beta, and the app says so beside its name: on the list of bots and on the welcome.
+// Settings › About says what that means (BETA_NOTE); the computer's app does the same.
 import { StyleSheet, Text, View } from 'react-native'
 import { useTheme } from './theme'
 import { t } from '@openkumi/client/i18n'
 
-/** The word Alpha in a small capsule, in the colour of something to keep in mind. */
-export function AlphaBadge() {
+/** The word Beta in a small capsule, in the colour of something to keep in mind. */
+export function BetaBadge() {
   const theme = useTheme()
   return (
-    <View style={[styles.badge, { backgroundColor: `${theme.run}24` }]} accessible accessibilityLabel={t('Alpha')}>
+    <View style={[styles.badge, { backgroundColor: `${theme.run}24` }]} accessible accessibilityLabel={t('Beta')}>
       {/* The capsule is one height: the word grows with the phone's text size only as far as it fits. */}
-      <Text maxFontSizeMultiplier={1.25} style={[styles.word, { color: theme.runText }]}>{t('ALPHA')}</Text>
+      <Text maxFontSizeMultiplier={1.25} style={[styles.word, { color: theme.runText }]}>{t('BETA')}</Text>
     </View>
   )
 }
@@ -19,9 +19,9 @@ export function AlphaBadge() {
 export function AppTitle() {
   const theme = useTheme()
   return (
-    <View style={styles.title} accessible accessibilityRole="header" accessibilityLabel={t('OpenKumi, alpha')}>
+    <View style={styles.title} accessible accessibilityRole="header" accessibilityLabel={t('OpenKumi, beta')}>
       <Text style={[styles.name, { color: theme.text }]}>OpenKumi</Text>
-      <AlphaBadge />
+      <BetaBadge />
     </View>
   )
 }

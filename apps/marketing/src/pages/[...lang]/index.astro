@@ -53,7 +53,7 @@ const organization = { '@type': 'Organization', name: SITE_NAME, url: Astro.site
     <span class="deco" style="left:44px;top:560px;width:40px;--r:20deg;--d:-4s" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M20 3 L24 16 L37 20 L24 24 L20 37 L16 24 L3 20 L16 16Z" fill="#ffd65c" stroke="#17171c" stroke-width="2.8" stroke-linejoin="round"/></svg></span>
     <span class="deco" style="right:52px;top:590px;width:44px;--r:-15deg;--d:-2.6s" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M20 3 L24 16 L37 20 L24 24 L20 37 L16 24 L3 20 L16 16Z" fill="#ffa552" stroke="#17171c" stroke-width="2.8" stroke-linejoin="round"/></svg></span>
 
-    <span class="pill"><b>{t('Alpha')}</b>{t('Open source · Runs on your computer')}</span>
+    <span class="pill"><b>{t('Beta')}</b>{t('Open source · Runs on your computer')}</span>
     <h1>{rich('Your own <crew>crew</crew><br/>of <under>AI bots.</under>', { crew: (inside: unknown) => <span class="crew">{inside}</span>, br: () => <br />, under: (inside: unknown) => <span class="under">{inside}<svg viewBox="0 0 400 26" preserveAspectRatio="none" aria-hidden="true"><path d="M6 15 Q28 0 52 14 T100 14 T148 14 T196 14 T244 14 T292 14 T340 14 T394 10"/></svg></span> })}</h1>
     <p class="lede">{t('OpenKumi is a free app that runs AI bots on your own computer. Give each one a job, like your inbox, the week’s dinners or a trip, and talk to it from your laptop, your phone or your car. Bots run on the Claude, ChatGPT or Grok plan you already have, or on a free local model.')}</p>
     <div class="ctas">
@@ -417,7 +417,7 @@ const organization = { '@type': 'Organization', name: SITE_NAME, url: Astro.site
   <section class="faq" id="faq">
     <div class="wrap">
       <h2 class="rv">{t('Questions')}</h2>
-      <details class="rv" open><summary>{t('Is OpenKumi ready?')}</summary><p>{t('Not yet: OpenKumi is an alpha. It is early, it changes from one version to the next, and some things will not work yet. When something goes wrong, tell us in an issue on GitHub.')}</p></details>
+      <details class="rv" open><summary>{t('Is OpenKumi ready?')}</summary><p>{t('Nearly: OpenKumi is a beta. It still changes from one version to the next, and some things may not work yet. When something goes wrong, tell us in an issue on GitHub.')}</p></details>
       <details class="rv"><summary>{t('Is it free?')}</summary><p>{rich('Yes. OpenKumi is <a>open source under the MIT License</a>. Your bots run on a subscription you already have (Claude, ChatGPT or Grok), on free local models, or on an OpenAI-compatible API you pay for yourself. The limits of your plan still apply.', { a: (inside: unknown) => <a href={link('/open-source')}>{inside}</a> })}</p></details>
       <details class="rv"><summary>{t('Do I need an API key?')}</summary><p>{t('No. If Claude Code, Codex or Grok is installed and signed in on the computer, OpenKumi uses it. Local models through Ollama or LM Studio are found on their own. A key only comes in if you choose an OpenAI-compatible API.')}</p></details>
       <details class="rv"><summary>{t('Where does my data live?')}</summary><p>{t('On the computer that runs your bots, in plain files and a database in ~/.openkumi. There is no OpenKumi account, and no OpenKumi server keeps a copy. What you write to a bot goes to the model that bot runs on, and what a bot does with a superpower or in its browser goes to that app or site. Those services keep their own records, as Claude Code, Codex and Grok do of the conversations they ran. On a call, your voice, the last few messages, the bot’s answers and anything the bot wrote down for the call also go to OpenAI, whose voice the call uses.')}</p></details>
@@ -443,7 +443,7 @@ const organization = { '@type': 'Organization', name: SITE_NAME, url: Astro.site
         <a href={IPHONE_BETA_URL} data-system="iphone">{t('iPhone · TestFlight beta')}</a>
       </div>
       <p class="need">{rich('<b>You need:</b> a Mac with Apple silicon (or a Windows 10 or later PC, or Linux), Google Chrome, and a Claude, ChatGPT or Grok plan, or a local model (Ollama, LM Studio).', { b: (inside: unknown) => <b>{inside}</b> })}</p>
-      <p class="alpha-note"><b>{t('Alpha')}</b>{rich('It is early, and it changes from one version to the next. When something goes wrong, <a>tell us on GitHub</a>.', { a: (inside: unknown) => <a href={ISSUES_URL}>{inside}</a> })}</p>
+      <p class="beta-note"><b>{t('Beta')}</b>{rich('It still changes from one version to the next. When something goes wrong, <a>tell us on GitHub</a>.', { a: (inside: unknown) => <a href={ISSUES_URL}>{inside}</a> })}</p>
       <p class="untried">{rich('The Windows and Linux apps are installed and tried automatically with every release, but nobody has used them day to day yet. Every file, with its checksum, is in the <a>newest release</a>.', { a: (inside: unknown) => <a href={RELEASES_URL}>{inside}</a> })}</p>
     </div>
     <div class="peek eyes" aria-hidden="true">
