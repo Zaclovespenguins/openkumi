@@ -26,3 +26,11 @@ test('other CLI providers do not inherit an OpenCode session or config', () => {
   assert.equal(env.OPENCODE_SESSION_ID, undefined)
   assert.equal(env.OPENCODE_CONFIG_CONTENT, undefined)
 })
+
+test('the experimental provider follows Antigravity when enabled', async () => {
+  process.env.OPENKUMI_ENABLE_OPENCODE = '1'
+  const { getProvider, providerInfos } = await import('../src/providers/index.ts')
+  const ids = providerInfos().map(p => p.id)
+  assert.equal(ids[ids.indexOf('antigravity') + 1], 'opencode')
+  assert.equal(getProvider('opencode').info().kind, 'cli')
+})

@@ -14,6 +14,7 @@ import { codex } from './codex.ts'
 import { grok } from './grok.ts'
 import { localModels } from './local.ts'
 import { openaiCompat } from './openai-compat.ts'
+import { opencode } from './opencode.ts'
 import type { ModelEvent, ModelRequest, Provider } from './types.ts'
 
 /**
@@ -160,7 +161,11 @@ const mock: Provider = {
 }
 
 // The order is the order of preference when a new bot runs on neither what Settings names nor what the main assistant runs on.
-const providers: Provider[] = [codex, claudeCode, grok, antigravity, localModels, openaiCompat, ...(process.env.OPENKUMI_MOCK ? [mock] : [])]
+const providers: Provider[] = [
+  codex, claudeCode, grok, antigravity,
+  ...(process.env.OPENKUMI_ENABLE_OPENCODE === '1' ? [opencode] : []),
+  localModels, openaiCompat, ...(process.env.OPENKUMI_MOCK ? [mock] : []),
+]
 
 export function getProvider(id: string): Provider {
   const p = providers.find((p) => p.id === id)
@@ -329,6 +334,6 @@ export const providersLooked = () => looked ?? refreshProviders()
 
 onSettingsChange((now, before) => {
   // A new program path has to be looked at; switching a provider on or off only has to be announced.
-  if (now.claudePath !== before.claudePath || now.codexPath !== before.codexPath || now.grokPath !== before.grokPath || now.agyPath !== before.agyPath || now.localUrl !== before.localUrl) void refreshProviders()
+  if (now.claudePath !== before.claudePath || now.codexPath !== before.codexPath || now.grokPath !== before.grokPath || now.agyPath !== before.agyPath || now.opencodePath !== before.opencodePath || now.localUrl !== before.localUrl) void refreshProviders()
   else if (now.disabledProviders.join() !== before.disabledProviders.join()) announceProviders()
 })
