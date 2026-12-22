@@ -5,8 +5,40 @@ import path from 'node:path'
 import { HOME } from '../config.ts'
 import type { TurnRequest } from './types.ts'
 
-/** Variables passed through to OpenCode; everything else (provider keys, proxies, OPENCODE_*, Node/LD hooks) is dropped. */
+/** Variables passed through to OpenCode; everything else (endpoints, proxies, OPENCODE_*, Node/LD hooks and unknown secrets) is dropped. */
 const POSIX_ENV = new Set(['PATH', 'LANG', 'LANGUAGE', 'LC_ALL', 'LC_CTYPE', 'LC_MESSAGES', 'TZ'])
+
+/** Explicit known model-provider API key variables. No wildcard, endpoint, proxy or tool-provider keys are inherited. */
+const PROVIDER_API_KEYS = new Set([
+  'AI_GATEWAY_API_KEY',
+  'ALIBABA_API_KEY',
+  'ANTHROPIC_API_KEY',
+  'ARK_API_KEY',
+  'BASETEN_API_KEY',
+  'BYTEPLUS_API_KEY',
+  'CEREBRAS_API_KEY',
+  'DASHSCOPE_API_KEY',
+  'DEEPINFRA_API_KEY',
+  'DEEPSEEK_API_KEY',
+  'FIREWORKS_API_KEY',
+  'GEMINI_API_KEY',
+  'GOOGLE_API_KEY',
+  'GOOGLE_GENERATIVE_AI_API_KEY',
+  'GROQ_API_KEY',
+  'META_API_KEY',
+  'MINIMAX_API_KEY',
+  'MISTRAL_API_KEY',
+  'MOONSHOTAI_API_KEY',
+  'MOONSHOT_API_KEY',
+  'OPENAI_API_KEY',
+  'OPENCODE_API_KEY',
+  'OPENROUTER_API_KEY',
+  'TOGETHER_AI_API_KEY',
+  'TOGETHER_API_KEY',
+  'VENICE_API_KEY',
+  'XAI_API_KEY',
+  'ZAI_API_KEY',
+])
 const WINDOWS_ENV = new Set([
   'path',
   'pathext',
@@ -33,7 +65,9 @@ function cleanEnv(): NodeJS.ProcessEnv {
   const windows = process.platform === 'win32'
   for (const [key, value] of Object.entries(process.env)) {
     if (value === undefined) continue
-    if (windows ? WINDOWS_ENV.has(key.toLowerCase()) : POSIX_ENV.has(key)) env[key] = value
+    const allowed = windows ? WINDOWS_ENV.has(key.toLowerCase()) : POSIX_ENV.has(key)
+    const providerKey = windows ? key.toUpperCase() : key
+    if (allowed || PROVIDER_API_KEYS.has(providerKey)) env[key] = value
   }
   return env
 }
@@ -101,8 +135,15 @@ function generatedConfig(webSearch: boolean) {
     $schema: 'https://opencode.ai/config.json',
     update: 'disable',
     share: 'disabled',
+    instructions: [],
+    skills: [],
     plugins: [],
-    mcp: { servers: {} },
+    mcp: {},
+    agents: {},
+    commands: {},
+    formatter: false,
+    lsp: false,
+    snapshots: false,
     permissions: [
       { action: '*', resource: '*', effect: 'deny' },
       { action: 'openkumi_*', resource: '*', effect: 'ask' },
@@ -111,12 +152,16 @@ function generatedConfig(webSearch: boolean) {
   }
 }
 
-function launchEnv(root: string): NodeJS.ProcessEnv {
+function configHome(root: string, webSearch: boolean): string {
+  return path.join(root, 'config', webSearch ? 'websearch-on' : 'websearch-off')
+}
+
+function launchEnv(root: string, activeConfigHome: string): NodeJS.ProcessEnv {
   const tmp = path.join(root, 'tmp')
   return {
     ...cleanEnv(),
     HOME: path.join(root, 'home'),
-    XDG_CONFIG_HOME: path.join(root, 'config'),
+    XDG_CONFIG_HOME: activeConfigHome,
     XDG_DATA_HOME: sharedDataHome(),
     XDG_STATE_HOME: path.join(root, 'state'),
     XDG_CACHE_HOME: path.join(root, 'cache'),
@@ -126,6 +171,9 @@ function launchEnv(root: string): NodeJS.ProcessEnv {
     OPENCODE_CONFIG_PROJECT_DISABLE: '1',
     OPENCODE_DISABLE_PROJECT_CONFIG: '1',
     OPENCODE_DISABLE_AUTOUPDATE: '1',
+    OPENCODE_DISABLE_CLAUDE_CODE: '1',
+    OPENCODE_DISABLE_CLAUDE_CODE_PROMPT: '1',
+    OPENCODE_DISABLE_CLAUDE_CODE_SKILLS: '1',
   }
 }
 
@@ -134,13 +182,15 @@ function prepareRoot(root: string, webSearch: boolean): NodeJS.ProcessEnv {
   ensurePrivateDir(root)
   ensurePrivateDir(path.join(root, 'home'))
   ensurePrivateDir(path.join(root, 'config'))
-  const configDir = path.join(root, 'config', CONFIG_DIR)
+  const activeConfigHome = configHome(root, webSearch)
+  ensurePrivateDir(activeConfigHome)
+  const configDir = path.join(activeConfigHome, CONFIG_DIR)
   ensurePrivateDir(configDir)
   ensurePrivateDir(path.join(root, 'state'))
   ensurePrivateDir(path.join(root, 'cache'))
   ensurePrivateDir(path.join(root, 'tmp'))
   writeAtomic(path.join(configDir, CONFIG_FILE), JSON.stringify(generatedConfig(webSearch), null, 2) + '\n')
-  return launchEnv(root)
+  return launchEnv(root, activeConfigHome)
 }
 
 /**
