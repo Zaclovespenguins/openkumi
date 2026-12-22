@@ -394,7 +394,11 @@ test('what a turn used is what its engine added to its own count, and a name tha
   process.env.OPENKUMI_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-telemetry-'))
   after(() => fs.rmSync(process.env.OPENKUMI_HOME, { recursive: true, force: true }))
   const { usedSince } = await import('../src/providers/types.ts')
-  const { modelSent } = await import('../src/telemetry.ts')
+  const { engineName, modelSent } = await import('../src/telemetry.ts')
+  assert.equal(engineName('opencode'), 'opencode')
+  assert.equal(engineName('unknown'), 'other')
+  assert.equal(modelSent('opencode', 'account/private-model'), 'other')
+  assert.equal(modelSent('opencode', 'plain-model'), 'plain-model')
   const at = (input, read, output) => ({ 'claude-x': { inputTokens: input, cacheReadInputTokens: read, cacheCreationInputTokens: 5, outputTokens: output } })
   // A new conversation: all of it. Then only what was added.
   assert.deepEqual(usedSince('s1', false, at(10, 20, 3)), [{ type: 'usage', model: 'claude-x', input: 35, cached: 20, output: 3 }])
