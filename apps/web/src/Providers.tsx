@@ -12,13 +12,14 @@ import { api, useStore } from './store'
 import { BotHead } from './Mascot'
 
 /** The setting that holds where each engine's program is. */
-const PATH_KEY: Record<string, 'codexPath' | 'claudePath' | 'grokPath' | 'agyPath'> = { codex: 'codexPath', 'claude-code': 'claudePath', grok: 'grokPath', antigravity: 'agyPath' }
+const PATH_KEY: Record<string, 'codexPath' | 'claudePath' | 'grokPath' | 'agyPath' | 'opencodePath'> = { codex: 'codexPath', 'claude-code': 'claudePath', grok: 'grokPath', antigravity: 'agyPath', opencode: 'opencodePath' }
 /** What each provider is, in a line, for the top of its page. */
 const ABOUT: Record<string, string> = {
   codex: t('Runs on your ChatGPT plan, through the Codex program installed on this computer. You sign in there, not here.'),
   'claude-code': t('Runs on your Claude plan, through the Claude Code program installed on this computer. You sign in there, not here.'),
   grok: t('Runs on your Grok plan, through the Grok Build program installed on this computer. You sign in there, not here.'),
   antigravity: t('Runs on your Google account’s plan (Gemini, and the other models your plan includes), through the Antigravity CLI installed on this computer. You sign in there, not here.'),
+  opencode: t('Runs on the models of your OpenCode login, through the OpenCode CLI installed on this computer. You sign in there, not here.'),
   local: t('Models that run on the computer running OpenKumi, through Ollama or LM Studio. Nothing is sent anywhere and nothing is paid for. Small models often cannot use tools well, so pick one made for tool use.'),
   'openai-compatible': t('Any service that speaks the OpenAI API, such as OpenAI itself or OpenRouter, with a key of your own.'),
   mock: t('Scripted replies, for testing OpenKumi without a model.'),
@@ -153,7 +154,7 @@ function Detail({ provider }: { provider: ProviderInfo }) {
   )
 }
 
-function ProgramPath({ provider, setting }: { provider: ProviderInfo; setting: keyof Pick<Settings, 'codexPath' | 'claudePath' | 'grokPath' | 'agyPath'> }) {
+function ProgramPath({ provider, setting }: { provider: ProviderInfo; setting: keyof Pick<Settings, 'codexPath' | 'claudePath' | 'grokPath' | 'agyPath' | 'opencodePath'> }) {
   const path = useSetting(setting)
   return (
     <div className="prov-block">
