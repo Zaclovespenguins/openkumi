@@ -71,6 +71,19 @@ if (args.includes('models')) {
   process.stdout.write(cfg.models ?? '')
   process.exit(0)
 }
+if (args[0] === 'acp') {
+  require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
+    const { id, method, params } = JSON.parse(line)
+    const results = {
+      initialize: { protocolVersion: 1, agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {} }, mcpCapabilities: { http: true } } },
+      'session/new': { sessionId: cfg.session },
+      'session/resume': { sessionId: params.sessionId },
+      'session/prompt': { stopReason: 'end_turn' },
+    }
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result: results[method] }) + '\\n')
+  })
+  return
+}
 process.stderr.write('unexpected arguments\\n')
 process.exit(2)
 `,
@@ -327,6 +340,29 @@ test('failed refresh and path changes clear the model cache, and unchecked binar
     }
   }, /There is no OpenCode program/)
   process.env.OPENKUMI_OPENCODE_BIN = fakeBin
+})
+
+test('a shared OpenCode login cannot resume another bot’s conversation', async () => {
+  process.env.OPENKUMI_OPENCODE_BIN = fakeBin
+  configure({ models: 'opencode/free-one\n', session: 'ses_first' })
+  await opencode.refresh()
+  const run = async (bot, session = null) => {
+    const cwd = path.join(tmp, bot, 'workspace')
+    const req = { cwd, session, toolsUrl: '', instructions: '', input: 'hi', files: [], signal: new AbortController().signal }
+    const events = []
+    for await (const event of opencode.turn(req)) events.push(event)
+    return events[0].id
+  }
+  const first = await run('first')
+  assert.equal(await run('first', first), first)
+  configure({ session: 'ses_second' })
+  const second = await run('second')
+  assert.equal(await run('second', second), second)
+  const before = calls()
+  await assert.rejects(run('second', first), /unavailable for this bot/)
+  await assert.rejects(run('first', second), /unavailable for this bot/)
+  await assert.rejects(run('first', '../../personal'), /unavailable for this bot/)
+  assert.deepEqual(calls(), before)
 })
 
 test('old or unparseable versions and failing commands fail closed without asking for auth or models', async () => {

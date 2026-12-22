@@ -2,6 +2,9 @@
 // serves the bot's tools over MCP. Discovery asks read-only standalone commands what is usable;
 // it never reads or prints credentials.
 import { execFile } from 'node:child_process'
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
 import type { ModelInfo, ProviderInfo } from '@openkumi/shared'
 import { settings } from '../settings.ts'
 import { findBinary, launcher } from './cli.ts'
@@ -258,6 +261,16 @@ async function listModels(): Promise<ModelInfo[]> {
   return models
 }
 
+// OpenCode keeps sessions alongside the user's login. Only resume an ID we
+// received from session/new in this bot's private directory. The marker has
+// no conversation content; hashing the path and ID also makes a copied marker
+// unusable in another bot and keeps arbitrary IDs out of filesystem paths.
+function sessionMarker(workspace: string, id: string) {
+  const root = path.resolve(workspace, '..', 'private', 'opencode')
+  const key = crypto.createHash('sha256').update(JSON.stringify([root, id])).digest('hex')
+  return path.join(root, `.session-${key}`)
+}
+
 async function* runTurn(req: TurnRequest) {
   const program = bin()
   if (!program) {
@@ -271,7 +284,15 @@ async function* runTurn(req: TurnRequest) {
     }
     throw new Error(`OpenCode at ${program} has not been checked. Refresh providers before using it.`)
   }
-  yield* turn(program, req)
+  if (req.session !== null && (!req.session || !fs.lstatSync(sessionMarker(req.cwd, req.session), { throwIfNoEntry: false })?.isFile())) {
+    throw new Error('This OpenCode conversation is unavailable for this bot.')
+  }
+  for await (const event of turn(program, req)) {
+    if (event.type === 'session' && req.session === null) {
+      fs.writeFileSync(sessionMarker(req.cwd, event.id), '', { flag: 'wx', mode: 0o600 })
+    }
+    yield event
+  }
 }
 
 export const opencode: Provider = {
