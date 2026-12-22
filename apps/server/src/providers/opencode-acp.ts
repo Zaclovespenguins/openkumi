@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import readline from 'node:readline'
 import { base64 } from '../attachments.ts'
 import { VERSION } from '../config.ts'
+import { settings } from '../settings.ts'
 import { end, launcher } from './cli.ts'
 import { prepare } from './opencode-env.ts'
 import type { ModelEvent, TurnRequest } from './types.ts'
@@ -54,35 +55,64 @@ const choicesFrom = (result: unknown, fallback: Choice[]): Choice[] => {
 const tokens = (value: unknown): number =>
   typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.round(value) : 0
 
-/** Removes likely secret values from a message that could reach the owner or logs. */
-function cleanText(value: unknown): string {
-  return String(value ?? '')
-    .replace(/\/mcp\/[A-Za-z0-9_-]+/g, '/mcp/[redacted]')
-    .replace(/\bsk-[A-Za-z0-9_-]{8,}\b/g, '[redacted]')
-    .replace(/\b(Bearer\s+)[^\s,;]+/gi, '$1[redacted]')
-    .replace(/\b(api[_-]?key|token|secret|password)\s*([=:])\s*[^\s,;]+/gi, '$1$2 [redacted]')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 600)
+/** Debug logging describes failures without tool input, metadata, paths or provider messages. */
+const debugOn = () => Boolean(process.env.OPENKUMI_DEBUG || settings().debugEngines)
+function debug(message: string) {
+  if (debugOn()) console.error(`[opencode-acp] ${message}`)
 }
 
+/** Keeps a protocol/tool identifier safe for a diagnostic line. */
+function safeName(value: unknown): string {
+  return typeof value === 'string' && /^(?:fs\/(?:read|write)_text_file|terminal\/create|websearch|shell|bash|task|-?\d{1,8})$/.test(value) ? value : '<invalid>'
+}
+
+// Provider messages may include arbitrary request data. Only expose known categories.
 function rpcError(error: unknown): Error {
-  const detail = cleanText((error as { message?: unknown } | null)?.message ?? 'OpenCode refused the request.')
-  const text = detail || 'OpenCode refused the request.'
+  const message = (error as { message?: unknown } | null)?.message
+  const text = typeof message === 'string' ? message : ''
   if (/auth(?:entication)? required|not authenticated|not signed in|unauthori[sz]ed|\b401\b/i.test(text)) {
-    return new Error(`${text} ${SIGN_IN}`)
+    return new Error(`OpenCode requires authentication. ${SIGN_IN}`)
   }
-  return new Error(text)
+  if (/session not found/i.test(text)) return new Error('OpenCode could not find this conversation.')
+  if (/rate limit|quota|\b429\b/i.test(text)) return new Error('The OpenCode provider reached its usage limit.')
+  return new Error('OpenCode refused the request.')
 }
 
-/** Whether metadata marks an event as belonging to a child/subagent session. */
-function childMeta(meta: unknown, depth = 0): boolean {
-  if (!meta || typeof meta !== 'object' || depth > 4) return false
-  for (const [key, value] of Object.entries(meta as Record<string, unknown>)) {
-    if (/child/i.test(key)) return true
-    if (value && typeof value === 'object' && childMeta(value, depth + 1)) return true
+/** Walk the parsed JSON iteratively so deeply nested child markers cannot escape filtering. */
+function childMarked(payload: unknown): boolean {
+  const pending = [{ value: payload, metadata: false }]
+  while (pending.length) {
+    const { value, metadata } = pending.pop()!
+    if (!value || typeof value !== 'object') continue
+    for (const [key, entry] of Object.entries(value)) {
+      if (metadata && /child|subagent/i.test(key)) return true
+      if (entry && typeof entry === 'object') pending.push({ value: entry, metadata: metadata || key === '_meta' })
+    }
   }
   return false
+}
+
+interface PermissionOption {
+  optionId: string
+  kind: string
+}
+
+const OPTION_KINDS = new Set(['allow_once', 'allow_always', 'reject_once', 'reject_always'])
+
+/** Parses options strictly so a malformed or duplicate entry can never make a grant ambiguous. */
+function permissionOptions(raw: unknown): PermissionOption[] | null {
+  if (!Array.isArray(raw)) return null
+  const seen = new Set<string>()
+  const options: PermissionOption[] = []
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null
+    const { optionId, kind } = entry as Record<string, unknown>
+    if (typeof optionId !== 'string' || !optionId || typeof kind !== 'string' || !OPTION_KINDS.has(kind)) return null
+    if (seen.has(optionId)) return null
+    seen.add(optionId)
+    options.push({ optionId, kind })
+  }
+  return options
 }
 
 export interface PermissionRequest {
@@ -107,30 +137,41 @@ export function decidePermission(
   parentSession: string,
   allowedTools: ReadonlySet<string>,
   webSearch: boolean,
+  aborted: boolean | AbortSignal = false,
 ): PermissionDecision {
-  const options = Array.isArray(request?.options) ? request.options : []
-  const option = (match: (entry: Record<string, unknown>) => boolean): string | undefined => {
-    for (const entry of options) {
-      if (entry && typeof entry === 'object' && match(entry as Record<string, unknown>)) {
-        const id = (entry as Record<string, unknown>).optionId
-        if (typeof id === 'string' && id) return id
-      }
-    }
-    return undefined
-  }
-  const refuse = (): PermissionDecision => {
-    const rejected =
-      option((o) => o.optionId === 'reject' && o.kind === 'reject_once') ?? option((o) => o.kind === 'reject_once')
-    return rejected ? { outcome: { outcome: 'selected', optionId: rejected } } : { outcome: { outcome: 'cancelled' } }
-  }
-
   const tool = request?.toolCall
   const name = typeof tool?.name === 'string' ? tool.name : ''
-  const toolAllowed = name === 'websearch' ? webSearch : allowedTools.has(name)
-  const parent = !!parentSession && request?.sessionId === parentSession
-  const child = childMeta(request?._meta) || childMeta(tool?._meta)
-  const once = option((o) => o.optionId === 'once' && o.kind === 'allow_once')
-  if (!parent || child || !name || !toolAllowed || !once) return refuse()
+  const stopped = typeof aborted === 'boolean' ? aborted : !!aborted?.aborted
+  const refuse = (reason: string, options: PermissionOption[] | null): PermissionDecision => {
+    debug(`permission refused (${reason}); tool=${safeName(name)}`)
+    if (!options) return { outcome: { outcome: 'cancelled' } }
+    const rejectOnce = options.filter((entry) => entry.kind === 'reject_once')
+    // OpenCode maps optionId `once`/`always` back to a grant, whatever kind the request claimed.
+    const safeReject = rejectOnce.filter((entry) => entry.optionId !== 'once' && entry.optionId !== 'always')
+    const rejected = safeReject.find((entry) => entry.optionId === 'reject') ?? (safeReject.length === 1 ? safeReject[0] : undefined)
+    return rejected
+      ? { outcome: { outcome: 'selected', optionId: rejected.optionId } }
+      : { outcome: { outcome: 'cancelled' } }
+  }
+  if (stopped) {
+    debug(`permission refused (aborted); tool=${safeName(name)}`)
+    return { outcome: { outcome: 'cancelled' } }
+  }
+
+  const options = permissionOptions(request?.options)
+  if (!options) return refuse('malformed-options', null)
+  const parent = typeof parentSession === 'string' && !!parentSession && request?.sessionId === parentSession
+  const child = childMarked(request)
+  const toolAllowed =
+    name === 'websearch' ? webSearch : name.startsWith(`${SERVER}_`) && name.length > SERVER.length + 1 && allowedTools.has(name)
+  const allowOnce = options.filter((entry) => entry.kind === 'allow_once')
+  const once = allowOnce.length === 1 && allowOnce[0].optionId === 'once' ? allowOnce[0].optionId : undefined
+  if (!parent) return refuse('session-mismatch', options)
+  if (child) return refuse('child-session', options)
+  if (!name) return refuse('missing-tool', options)
+  if (!toolAllowed) return refuse('tool-not-allowed', options)
+  if (!once) return refuse('one-time-option-unavailable', options)
+  debug(`permission allowed (one-time); tool=${name === 'websearch' ? name : 'openkumi'}`)
   return { outcome: { outcome: 'selected', optionId: once } }
 }
 
@@ -170,7 +211,8 @@ async function allowedTools(toolsUrl: string, signal: AbortSignal): Promise<Set<
   for (const tool of tools) {
     const raw = tool && typeof tool === 'object' && typeof tool.name === 'string' ? tool.name : ''
     if (!raw) continue
-    allowed.add(raw.startsWith(`${SERVER}_`) ? raw : `${SERVER}_${raw}`)
+    const name = raw.startsWith(`${SERVER}_`) ? raw : `${SERVER}_${raw}`
+    if (name.length > SERVER.length + 1) allowed.add(name)
   }
   return allowed
 }
@@ -411,10 +453,9 @@ export async function* turn(program: string, req: TurnRequest): AsyncGenerator<M
   const handleUpdate = (params: any) => {
     if (!params || typeof params !== 'object') return
     if (!session || params.sessionId !== session) return
-    if (childMeta(params._meta)) return
+    if (childMarked(params)) return
     const update = params.update
     if (!update || typeof update !== 'object') return
-    if (childMeta(update._meta)) return
     const kind = update.sessionUpdate
 
     if (kind === 'agent_message_chunk') {
@@ -455,9 +496,10 @@ export async function* turn(program: string, req: TurnRequest): AsyncGenerator<M
     const { id, method, params, result, error } = message
     if (typeof method === 'string' && id !== undefined && id !== null) {
       if (method === 'session/request_permission') {
-        const decision = decidePermission(params, session, allowed, req.webSearch)
+        const decision = decidePermission(params, session, allowed, req.webSearch, req.signal)
         write({ id, result: decision })
       } else {
+        debug(`refused client request method=${safeName(method)}`)
         write({ id, error: { code: -32601, message: 'Not available here: use the openkumi tools.' } })
       }
       return
@@ -470,8 +512,11 @@ export async function* turn(program: string, req: TurnRequest): AsyncGenerator<M
     const waiting = asked.get(id)
     if (!waiting) return
     asked.delete(id)
-    if (error) waiting.reject(rpcError(error))
-    else waiting.resolve(result)
+    if (error) {
+      const code = error && typeof error === 'object' && typeof error.code === 'number' ? error.code : 'unknown'
+      debug(`ACP error response code=${safeName(String(code))}`)
+      waiting.reject(rpcError(error))
+    } else waiting.resolve(result)
   }
 
   const openingTimeout = setTimeout(() => {
@@ -573,7 +618,7 @@ export async function* turn(program: string, req: TurnRequest): AsyncGenerator<M
     }
     flush()
     const usage = result?.usage
-    if (usage && typeof usage === 'object') {
+    if (usage && typeof usage === 'object' && !childMarked(result)) {
       const cached = tokens(usage.cachedReadTokens)
       const input = tokens(usage.inputTokens) + cached
       const output = tokens(usage.outputTokens)
@@ -603,6 +648,7 @@ export async function* turn(program: string, req: TurnRequest): AsyncGenerator<M
       try {
         message = JSON.parse(line)
       } catch {
+        debug('ignored malformed ACP line')
         continue
       }
       handleMessage(message)

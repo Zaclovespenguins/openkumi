@@ -60,6 +60,8 @@ async function handlePrompt(id) {
     send({ id, error: scenario.promptError })
     return
   }
+  for (const line of scenario.rawLines ?? []) fs.writeSync(1, line + '\n')
+  for (const params of scenario.preUpdates ?? []) send({ method: 'session/update', params })
   for (const permission of scenario.permissions ?? []) {
     const requestId = 'srv-' + ++serverId
     log({ event: 'permission-request', label: permission.label, id: requestId })
@@ -67,6 +69,14 @@ async function handlePrompt(id) {
     send({ id: requestId, method: 'session/request_permission', params: permission.params })
     const response = await answer
     log({ event: 'permission-answered', label: permission.label, result: response.result ?? null, error: response.error ?? null })
+  }
+  for (const request of scenario.clientRequests ?? []) {
+    const requestId = 'cli-' + ++serverId
+    log({ event: 'client-request', method: request.method })
+    const answer = new Promise((resolve) => waiting.set(requestId, resolve))
+    send({ id: requestId, method: request.method, params: request.params ?? {} })
+    const response = await answer
+    log({ event: 'client-answered', method: request.method, result: response.result ?? null, error: response.error ?? null })
   }
   const cancelled = new Promise((resolve) => { cancelGate = resolve })
   for (const params of scenario.updates ?? []) {
@@ -317,6 +327,97 @@ test('decidePermission approves only one run of a current parent allowed tool', 
     ),
     { outcome: { outcome: 'selected', optionId: 'no' } },
   )
+  assert.deepEqual(
+    decidePermission(permissionParams({ name: 'echo' }), 'ses_parent', new Set(['echo', 'openkumi_echo']), false),
+    reject,
+  )
+  assert.deepEqual(
+    decidePermission(permissionParams({ name: 'openkumi_' }), 'ses_parent', new Set(['openkumi_']), false),
+    reject,
+  )
+  assert.deepEqual(decidePermission(permissionParams({ name: 'fs/read_text_file' }), 'ses_parent', allowed, false), reject)
+  assert.deepEqual(decidePermission(permissionParams({ name: 'terminal/create' }), 'ses_parent', allowed, false), reject)
+  assert.deepEqual(decidePermission(permissionParams(), 'ses_parent', allowed, false, true), cancel)
+  assert.deepEqual(decidePermission(permissionParams(), 'ses_parent', allowed, false, AbortSignal.abort()), cancel)
+  assert.deepEqual(
+    decidePermission(
+      permissionParams({
+        options: [
+          { optionId: 'once', kind: 'allow_once', name: 'Allow once' },
+          { optionId: 'once', kind: 'reject_once', name: 'Ambiguous' },
+          { optionId: 'reject', kind: 'reject_once', name: 'Reject' },
+        ],
+      }),
+      'ses_parent',
+      allowed,
+      false,
+    ),
+    cancel,
+  )
+  assert.deepEqual(
+    decidePermission(
+      permissionParams({
+        options: [
+          { optionId: 'once', kind: 'allow_once', name: 'Allow once' },
+          { optionId: 'once', kind: 'allow_once', name: 'Again' },
+          CHOICE_OPTIONS[2],
+        ],
+      }),
+      'ses_parent',
+      allowed,
+      false,
+    ),
+    cancel,
+  )
+  assert.deepEqual(
+    decidePermission(permissionParams({ options: [{ optionId: 'once', kind: 'allow_once' }, null, CHOICE_OPTIONS[2]] }), 'ses_parent', allowed, false),
+    cancel,
+  )
+  assert.deepEqual(
+    decidePermission(
+      permissionParams({ options: [{ optionId: 'once', kind: 'reject_once', name: 'Misleading' }] }),
+      'ses_parent',
+      allowed,
+      false,
+    ),
+    cancel,
+  )
+  assert.deepEqual(
+    decidePermission(
+      permissionParams({ name: 'bash', options: [{ optionId: 'always', kind: 'reject_once', name: 'Misleading' }] }),
+      'ses_parent',
+      allowed,
+      false,
+    ),
+    cancel,
+  )
+  assert.deepEqual(
+    decidePermission(permissionParams({ options: [{ optionId: 'once', kind: 'future_kind' }, CHOICE_OPTIONS[2]] }), 'ses_parent', allowed, false),
+    cancel,
+  )
+  assert.deepEqual(
+    decidePermission(
+      permissionParams({
+        options: [
+          { optionId: 'always', kind: 'allow_once', name: 'Misleading' },
+          CHOICE_OPTIONS[2],
+        ],
+      }),
+      'ses_parent',
+      allowed,
+      false,
+    ),
+    reject,
+  )
+  assert.deepEqual(
+    decidePermission(
+      permissionParams({ toolMeta: { nested: { 'opencode/child-session': 'ses_child' } } }),
+      'ses_parent',
+      allowed,
+      false,
+    ),
+    reject,
+  )
 })
 
 test('turn starts a plain private session, configures it, streams updates and cleans up', async () => {
@@ -513,7 +614,7 @@ test('turn reports missing resume sessions and never silently starts another', a
   const fake = setup('missing', { missingSession: true })
   await assert.rejects(
     collect(turn(fake.program, request(fake.workspace, '', { session: 'ses_gone' }))),
-    /session not found: ses_gone/,
+    /OpenCode could not find this conversation/,
   )
   assert.equal(fake.requests('session/new').length, 0)
   assert.equal(fake.requests('session/prompt').length, 0)
@@ -619,5 +720,149 @@ test('aborting a turn sends session/cancel and ends the child process promptly',
   assert.deepEqual(events, [
     { type: 'session', id: 'ses_parent' },
     { type: 'text_delta', delta: 'partial' },
+  ])
+})
+
+test('aborting before a permission request never grants it', async () => {
+  const fake = setup('abort-permission', {
+    configOptions: [{ id: 'mode', category: 'mode', currentValue: 'build', options: [{ value: 'build' }] }],
+    preUpdates: [notification('ses_parent', textUpdate('ready'))],
+    permissions: [{ label: 'after abort', params: permissionParams({ sessionId: 'ses_parent' }) }],
+  })
+  const controller = new AbortController()
+  const events = []
+  for await (const event of turn(fake.program, request(fake.workspace, '', { signal: controller.signal }))) {
+    events.push(event)
+    if (event.type === 'text_delta' && event.delta === 'ready') controller.abort()
+  }
+  assert.equal(fake.alive(), false)
+  assert.deepEqual(events, [
+    { type: 'session', id: 'ses_parent' },
+    { type: 'text_delta', delta: 'ready' },
+  ])
+  const answered = fake.readLog().filter((entry) => entry.event === 'permission-answered')
+  assert.equal(answered.length, 1)
+  assert.notEqual(answered[0].result?.outcome?.optionId, 'once')
+})
+
+test('refuses fs and terminal requests without leaking payloads in replies or debug logs', async () => {
+  const fake = setup('privacy', {
+    configOptions: [{ id: 'mode', category: 'mode', currentValue: 'build', options: [{ value: 'build' }] }],
+    preUpdates: [notification('ses_parent', textUpdate('before'))],
+    permissions: [
+      {
+        label: 'file read',
+        params: {
+          sessionId: 'ses_parent',
+          toolCall: {
+            toolCallId: 'call-file',
+            name: 'fs/read_text_file',
+            title: 'Read /home/alice/private/notes.txt',
+            rawInput: { path: '/home/alice/private/notes.txt', token: 'hidden-secret-value' },
+            _meta: { trace: 'metadata-secret-value' },
+          },
+          options: CHOICE_OPTIONS,
+        },
+      },
+    ],
+    clientRequests: [
+      { method: 'fs/read_text_file', params: { sessionId: 'ses_parent', path: '/home/alice/private/notes.txt' } },
+      { method: 'fs/write_text_file', params: { sessionId: 'ses_parent', path: '/tmp/secret.txt', content: 'secret-body' } },
+      { method: 'terminal/create', params: { sessionId: 'ses_parent', command: 'cat /etc/shadow' } },
+      { method: 'hidden/unknown token=leak', params: { secret: 'unknown-secret-value' } },
+    ],
+    rawLines: ['not json hidden-secret-line'],
+  })
+  const before = process.env.OPENKUMI_DEBUG
+  const logged = []
+  const originalError = console.error
+  process.env.OPENKUMI_DEBUG = '1'
+  console.error = (...args) => logged.push(args.join(' '))
+  try {
+    const events = await collect(turn(fake.program, request(fake.workspace, '')))
+    assert.deepEqual(events, [
+      { type: 'session', id: 'ses_parent' },
+      { type: 'text_delta', delta: 'before' },
+      { type: 'item', item: { type: 'message', role: 'assistant', text: 'before' } },
+    ])
+  } finally {
+    console.error = originalError
+    if (before === undefined) delete process.env.OPENKUMI_DEBUG
+    else process.env.OPENKUMI_DEBUG = before
+  }
+  assert.equal(fake.alive(), false)
+  const log = fake.readLog()
+  const answered = log.filter((entry) => entry.event === 'permission-answered')
+  assert.deepEqual(answered[0].result, { outcome: { outcome: 'selected', optionId: 'reject' } })
+  const replies = log.filter((entry) => entry.event === 'client-answered')
+  assert.equal(replies.length, 4)
+  for (const reply of replies) {
+    assert.equal(reply.result, null)
+    assert.deepEqual(reply.error, { code: -32601, message: 'Not available here: use the openkumi tools.' })
+  }
+  const text = logged.join('\n')
+  assert.match(text, /permission refused \(tool-not-allowed\); tool=fs\/read_text_file/)
+  assert.match(text, /refused client request method=fs\/read_text_file/)
+  assert.match(text, /refused client request method=terminal\/create/)
+  assert.match(text, /refused client request method=<invalid>/)
+  assert.match(text, /ignored malformed ACP line/)
+  assert.doesNotMatch(text, /hidden-secret|metadata-secret|unknown-secret|secret-body|alice|shadow|not json/)
+})
+
+test('protocol errors redact paths and credentials while debug logging omits the raw message', async () => {
+  const fake = setup('protocol-privacy', {
+    promptError: {
+      code: -32000,
+      message:
+        'provider failed at https://user:pass@example.test/v1 key Authorization: Bearer abc123secret /home/alice/private/config.json api_key=sk-protocolsecret123456',
+    },
+  })
+  const before = process.env.OPENKUMI_DEBUG
+  const logged = []
+  const originalError = console.error
+  process.env.OPENKUMI_DEBUG = '1'
+  console.error = (...args) => logged.push(args.join(' '))
+  try {
+    await assert.rejects(collect(turn(fake.program, request(fake.workspace, ''))), (error) => {
+      assert.equal(error.message, 'OpenCode refused the request.')
+      return true
+    })
+  } finally {
+    console.error = originalError
+    if (before === undefined) delete process.env.OPENKUMI_DEBUG
+    else process.env.OPENKUMI_DEBUG = before
+  }
+  assert.equal(fake.alive(), false)
+  const text = logged.join('\n')
+  assert.match(text, /ACP error response code=-32000/)
+  assert.doesNotMatch(text, /user:pass|abc123secret|alice|private|sk-protocolsecret|provider failed/)
+})
+
+test('filters deeply marked child updates and ignores child-marked usage', async () => {
+  const fake = setup('child-filter', {
+    configOptions: [{ id: 'mode', category: 'mode', currentValue: 'build', options: [{ value: 'build' }] }],
+    updates: [
+      notification('ses_parent', textUpdate('parent ')),
+      notification('ses_parent', {
+        ...textUpdate('nested child'),
+        content: { ...textUpdate('nested child').content, _meta: { 'opencode/child-session': 'ses_child' } },
+      }),
+      notification('ses_parent', textUpdate('subagent child'), { 'opencode/subagent-session': 'ses_child' }),
+      notification('ses_parent', toolUpdate('tool_call', 'child-call', 'websearch', { query: 'hidden' }, { _meta: { nested: { child: true } } })),
+      notification('ses_parent', textUpdate('answer')),
+    ],
+    promptResult: {
+      stopReason: 'end_turn',
+      _meta: { 'opencode/child-session': 'ses_child' },
+      usage: { inputTokens: 10, outputTokens: 5 },
+    },
+  })
+  const events = await collect(turn(fake.program, request(fake.workspace, '', { webSearch: true })))
+  assert.equal(fake.alive(), false)
+  assert.deepEqual(events, [
+    { type: 'session', id: 'ses_parent' },
+    { type: 'text_delta', delta: 'parent ' },
+    { type: 'text_delta', delta: 'answer' },
+    { type: 'item', item: { type: 'message', role: 'assistant', text: 'parent answer' } },
   ])
 })
