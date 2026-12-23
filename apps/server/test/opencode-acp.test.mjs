@@ -19,149 +19,7 @@ after(() => {
   fs.rmSync(root, { recursive: true, force: true })
 })
 
-const FAKE = String.raw`#!/usr/bin/env node
-import fs from 'node:fs'
-import path from 'node:path'
-import readline from 'node:readline'
-import { fileURLToPath } from 'node:url'
-
-if (process.argv.slice(2).join(' ') !== 'acp') process.exit(2)
-const here = path.dirname(fileURLToPath(import.meta.url))
-const scenario = JSON.parse(fs.readFileSync(path.join(here, 'scenario.json'), 'utf8'))
-const log = (entry) => fs.appendFileSync(path.join(here, 'log.jsonl'), JSON.stringify(entry) + '\n')
-const send = (message) => fs.writeSync(1, JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n')
-fs.writeFileSync(path.join(here, 'pid'), String(process.pid))
-log({ event: 'started', pid: process.pid, cwd: process.cwd() })
-if (scenario.stderr) fs.writeSync(2, scenario.stderr)
-
-const sessionId = scenario.sessionId ?? 'ses_parent'
-let configs = structuredClone(scenario.configOptions ?? [])
-let serverId = 0
-let cancelGate = null
-const waiting = new Map()
-
-const defaultInitialize = {
-  protocolVersion: 1,
-  authMethods: [],
-  agentCapabilities: {
-    loadSession: true,
-    mcpCapabilities: { http: true },
-    promptCapabilities: { image: true, embeddedContext: true },
-    sessionCapabilities: { resume: {} },
-  },
-}
-
-async function handlePrompt(id) {
-  if (scenario.crashOnPrompt) {
-    log({ event: 'crash' })
-    process.exit(scenario.exitCode ?? 3)
-  }
-  if (scenario.promptError) {
-    send({ id, error: scenario.promptError })
-    return
-  }
-  for (const line of scenario.rawLines ?? []) fs.writeSync(1, line + '\n')
-  for (const params of scenario.preUpdates ?? []) send({ method: 'session/update', params })
-  for (const permission of scenario.permissions ?? []) {
-    const requestId = 'srv-' + ++serverId
-    log({ event: 'permission-request', label: permission.label, id: requestId })
-    const answer = new Promise((resolve) => waiting.set(requestId, resolve))
-    send({ id: requestId, method: 'session/request_permission', params: permission.params })
-    const response = await answer
-    log({ event: 'permission-answered', label: permission.label, result: response.result ?? null, error: response.error ?? null })
-  }
-  for (const request of scenario.clientRequests ?? []) {
-    const requestId = 'cli-' + ++serverId
-    log({ event: 'client-request', method: request.method })
-    const answer = new Promise((resolve) => waiting.set(requestId, resolve))
-    send({ id: requestId, method: request.method, params: request.params ?? {} })
-    const response = await answer
-    log({ event: 'client-answered', method: request.method, result: response.result ?? null, error: response.error ?? null })
-  }
-  const cancelled = new Promise((resolve) => { cancelGate = resolve })
-  for (const params of scenario.updates ?? []) {
-    send({ method: 'session/update', params })
-  }
-  if (scenario.hangPrompt) {
-    send({ id, result: await cancelled })
-    return
-  }
-  send({ id, result: scenario.promptResult ?? { stopReason: 'end_turn' } })
-}
-
-function handle(message) {
-  if (typeof message?.method !== 'string') {
-    log({ event: 'client-response', id: message?.id, result: message?.result ?? null, error: message?.error ?? null })
-    const resolve = waiting.get(message?.id)
-    if (resolve) {
-      waiting.delete(message.id)
-      resolve(message)
-    }
-    return
-  }
-  const { id, method, params } = message
-  if (id === undefined || id === null) {
-    log({ event: 'notification', method, params })
-    if (method === 'session/cancel' && cancelGate) {
-      const resolve = cancelGate
-      cancelGate = null
-      resolve(scenario.cancelResult ?? { stopReason: 'cancelled' })
-    }
-    return
-  }
-  log({ event: 'request', id, method, params })
-  if (method === 'initialize') {
-    send({ id, result: scenario.initializeResult ?? defaultInitialize })
-    return
-  }
-  if (method === 'session/new') {
-    send({ id, result: { sessionId, configOptions: structuredClone(configs) } })
-    return
-  }
-  if (method === 'session/resume') {
-    if (scenario.missingSession) {
-      send({ id, error: { code: -32602, message: 'Invalid params: session not found: ' + params.sessionId } })
-      return
-    }
-    send({ id, result: { configOptions: structuredClone(configs) } })
-    return
-  }
-  if (method === 'session/set_config_option') {
-    const choice = configs.find((entry) => entry.id === params.configId)
-    const offered = choice?.options?.some((entry) => entry?.value === params.value)
-    if (!choice || !offered) {
-      send({ id, error: { code: -32602, message: 'Invalid params: setting not found: ' + params.configId + '=' + params.value } })
-      return
-    }
-    if (params.configId === 'model' && scenario.modelConfigOptions) {
-      configs = structuredClone(scenario.modelConfigOptions)
-    } else {
-      choice.currentValue = params.value
-    }
-    send({ id, result: { configOptions: structuredClone(configs) } })
-    return
-  }
-  if (method === 'session/prompt') {
-    void handlePrompt(id)
-    return
-  }
-  send({ id, error: { code: -32601, message: 'unknown method ' + method } })
-}
-
-const input = readline.createInterface({ input: process.stdin, crlfDelay: Infinity })
-input.on('line', (line) => {
-  if (!line.trim()) return
-  try {
-    handle(JSON.parse(line))
-  } catch (error) {
-    log({ event: 'bad-line', error: String(error) })
-  }
-})
-input.on('close', () => {
-  log({ event: 'stdin-closed' })
-  process.exitCode = 0
-})
-`
+const FAKE = path.resolve('test/fixtures/fake-opencode.mjs')
 
 const init = {
   protocolVersion: 1,
@@ -216,7 +74,7 @@ function permissionParams(overrides = {}) {
 function setup(name, scenario) {
   const dir = fs.mkdtempSync(path.join(root, name + ' with space '))
   const script = path.join(dir, 'fake-acp.mjs')
-  fs.writeFileSync(script, FAKE)
+  fs.copyFileSync(FAKE, script)
   let program = script
   if (process.platform === 'win32') {
     program = path.join(dir, 'fake-acp.cmd')
@@ -224,7 +82,13 @@ function setup(name, scenario) {
   } else {
     fs.chmodSync(program, 0o755)
   }
-  fs.writeFileSync(path.join(dir, 'scenario.json'), JSON.stringify({ initializeResult: init, ...scenario }))
+  fs.writeFileSync(
+    path.join(dir, 'fake-opencode.json'),
+    JSON.stringify({
+      log: path.join(dir, 'log.jsonl'),
+      acp: { initializeResult: init, sessionId: 'ses_parent', reply: null, usage: null, ...scenario },
+    }),
+  )
   const workspace = path.join(dir, 'bots', 'one', 'workspace')
   fs.mkdirSync(workspace, { recursive: true })
   const readLog = () =>
@@ -235,10 +99,12 @@ function setup(name, scenario) {
       .filter(Boolean)
       .map((line) => JSON.parse(line))
   const requests = (method) => readLog().filter((entry) => entry.event === 'request' && entry.method === method)
-  const pid = () => Number(fs.readFileSync(path.join(dir, 'pid'), 'utf8'))
+  const pid = () => readLog().find((entry) => entry.event === 'started')?.pid ?? 0
   const alive = () => {
+    const id = pid()
+    if (!id) return false
     try {
-      process.kill(pid(), 0)
+      process.kill(id, 0)
       return true
     } catch (error) {
       return error.code === 'EPERM'
