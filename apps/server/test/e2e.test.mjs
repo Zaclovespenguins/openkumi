@@ -31,6 +31,23 @@ function addPower(id, manifest, instructions) {
   if (instructions) fs.writeFileSync(path.join(powers, id, 'instructions.md'), instructions)
 }
 const removePower = (id) => fs.rmSync(path.join(powers, id), { recursive: true, force: true })
+/** A copy of the fake OpenCode program beside the sidecar that logs its requests (provider children strip FAKE_*). */
+function copyOpencode(dir) {
+  fs.mkdirSync(dir, { recursive: true })
+  const script = path.join(dir, 'fake-opencode.mjs')
+  fs.copyFileSync(path.resolve('test/fixtures/fake-opencode.mjs'), script)
+  let program = script
+  if (process.platform === 'win32') {
+    program = path.join(dir, 'fake-opencode.cmd')
+    fs.writeFileSync(program, `@"${process.execPath}" "${script}" %*\r\n`)
+  } else {
+    fs.chmodSync(program, 0o755)
+  }
+  const log = path.join(dir, 'requests.jsonl')
+  fs.writeFileSync(path.join(dir, 'fake-opencode.json'), JSON.stringify({ log }))
+  return { dir, program, log }
+}
+const fakeOpencode = copyOpencode(fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-opencode-bin-')))
 // One with nothing to sign in to: instructions only.
 addPower('field-guide', { name: 'Field guide' }, '# Field guide\n\nLook at the beak first.\n')
 let server
@@ -262,6 +279,9 @@ before(async () => {
       CODEX_HOME: codexHome,
       OPENKUMI_GROK_BIN: path.resolve('test/fixtures/fake-grok.mjs'),
       OPENKUMI_AGY_BIN: path.resolve('test/fixtures/fake-agy.mjs'),
+      // OpenCode is opt-in, and its fake program is copied beside a sidecar that keeps its request log.
+      OPENKUMI_ENABLE_OPENCODE: '1',
+      OPENKUMI_OPENCODE_BIN: fakeOpencode.program,
       // And for Tailscale's, which says this computer is on a tailnet.
       OPENKUMI_TAILSCALE_BIN: path.resolve('test/fixtures/fake-tailscale.mjs'),
     },
@@ -278,6 +298,7 @@ before(async () => {
 after(async () => {
   server.kill('SIGTERM')
   await new Promise((r) => server.on('exit', r))
+  fs.rmSync(fakeOpencode.dir, { recursive: true, force: true })
   fs.rmSync(home, { recursive: true, force: true })
   fs.rmSync(codexHome, { recursive: true, force: true })
   fs.rmSync(powers, { recursive: true, force: true })
@@ -2666,11 +2687,19 @@ test('engines: Claude Code, Codex, Grok and Antigravity are shown as connected a
     [providers['claude-code'], providers.codex, providers.grok, providers.antigravity].map((p) => [p.kind, p.connected, p.detail, p.enabled]),
     [['cli', true, 'test@example.com · Pro plan', true], ['cli', true, 'Signed in with ChatGPT', true], ['cli', true, 'Signed in with grok.com', true], ['cli', true, 'Signed in with Google', true]],
   )
+  // OpenCode is offered after the other installed engines, and before the local and API providers.
+  assert.deepEqual(Object.keys(providers), ['codex', 'claude-code', 'grok', 'antigravity', 'opencode', 'local', 'openai-compatible', 'mock'])
+  assert.deepEqual(
+    [providers.opencode.kind, providers.opencode.name, providers.opencode.connected, providers.opencode.detail, providers.opencode.enabled, providers.opencode.version, path.basename(providers.opencode.path)],
+    ['cli', 'OpenCode', true, 'Signed in with OpenCode', true, '2.6.6', path.basename(fakeOpencode.program)],
+  )
+  assert.equal(providers.opencode.hint, '2 models available.')
   // Only what was found is on: an API with no address given is off, and cannot be chosen for a bot.
   assert.deepEqual([providers['openai-compatible'].connected, providers['openai-compatible'].enabled], [false, false])
   // Each engine says which models it offers, by the names and versions it gives them itself. The
   // one it uses by default leads the list; an earlier model of a kind that has a newer one is marked.
   const offered = async (id) => (await api('GET', `/api/providers/${id}/models`)).map((m) => [m.id, m.name, ...(m.older ? ['older'] : [])])
+  assert.deepEqual(await offered('opencode'), [['default', 'Default'], ['demo/sample', 'demo / sample'], ['demo/other', 'demo / other']])
   assert.deepEqual(await offered('grok'), [['default', 'grok-test'], ['grok-test-fast', 'grok-test-fast']])
   assert.deepEqual(await offered('antigravity'), [['default', 'Gemini Test Pro'], ['gemini-test-flash', 'Gemini Test Flash'], ['claude-test-5-5', 'Claude Test 5.5']])
   assert.deepEqual(await offered('claude-code'), [['default', 'Claude Opus 9'], ['sonnet', 'Claude Sonnet 9'], ['haiku', 'Claude Haiku 9'], ['claude-sonnet-8', 'Claude Sonnet 8', 'older']])
@@ -2862,6 +2891,51 @@ test('engines: a thread can move to another engine, and the tool address only wo
   await new Promise((r) => setTimeout(r, 400))
   await api('POST', `/api/threads/${id}/stop`)
   assert.deepEqual((await settle(id, 5000)).at(-1), { type: 'notice', level: 'info', text: 'Stopped.' })
+})
+
+test('OpenCode: a bot keeps its session, resumes without the transcript, and applies a chosen model and effort', async () => {
+  const runner = await api('POST', '/api/bots', { name: 'On OpenCode', provider: 'opencode' })
+  const id = await fresh(runner.id)
+  const log = () => fs.readFileSync(fakeOpencode.log, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line))
+  const botDir = path.join(dataOf(home), 'bots', runner.id, 'private', 'opencode')
+  const requestsFrom = (at) => {
+    const entries = log()
+    const pids = new Set(entries.filter((entry) => entry.event === 'started' && entry.cwd === botDir).map((entry) => entry.pid))
+    return entries.slice(at).filter((entry) => entry.event === 'request' && pids.has(entry.pid))
+  }
+  const textsOf = (entry) => entry.params.prompt.filter((block) => block.type === 'text').map((block) => block.text)
+
+  const first = 'first note: the passphrase is cedar'
+  let at = log().length
+  assert.equal(lastText(await say(id, first)), 'pong')
+  const opened = requestsFrom(at)
+  assert.deepEqual(opened.map((r) => r.method), ['initialize', 'session/new', 'session/prompt'])
+  assert.equal(textsOf(opened.at(-1)).at(-1), first)
+  assert.equal(opened.at(-1).params.sessionId, 'ses_fake')
+
+  // The next turn resumes the same OpenCode session, and does not send the conversation again.
+  const second = 'second note: what was the passphrase?'
+  at = log().length
+  assert.equal(lastText(await say(id, second)), 'pong')
+  const resumed = requestsFrom(at)
+  assert.deepEqual(resumed.map((r) => r.method), ['initialize', 'session/resume', 'session/prompt'])
+  assert.equal(resumed.find((r) => r.method === 'session/resume').params.sessionId, 'ses_fake')
+  assert.equal(resumed.at(-1).params.sessionId, 'ses_fake')
+  const resumedText = textsOf(resumed.at(-1))
+  assert.deepEqual(resumedText, [resumedText[0], second], 'only the instructions and the new message are sent')
+  assert.ok(!JSON.stringify(resumed.at(-1).params).includes(first), 'the earlier user message is not sent again')
+  assert.ok(!JSON.stringify(resumed.at(-1).params).includes('pong'), 'the earlier answer is not sent again')
+
+  // Choosing a model and effort sets them on the resumed session before the prompt.
+  await api('PATCH', `/api/bots/${runner.id}`, { model: 'demo/other', effort: 'high' })
+  at = log().length
+  assert.equal(lastText(await say(id, 'third note: one more')), 'pong')
+  const chosen = requestsFrom(at)
+  assert.deepEqual(chosen.map((r) => r.method), ['initialize', 'session/resume', 'session/set_config_option', 'session/set_config_option', 'session/prompt'])
+  assert.deepEqual(
+    chosen.filter((r) => r.method === 'session/set_config_option').map((r) => ({ configId: r.params.configId, value: r.params.value })),
+    [{ configId: 'model', value: 'demo/other' }, { configId: 'effort', value: 'high' }],
+  )
 })
 
 test('attachments: the conversation keeps what was sent, the bot gets its copy in its inbox, and each model is shown the pictures and PDFs it takes', async () => {
@@ -4965,6 +5039,95 @@ test('settings: changes are checked, kept in settings.json, and take effect', as
   // Putting everything back leaves an empty file.
   assert.deepEqual(await api('PATCH', '/api/settings', defaults), defaults)
   assert.deepEqual(stored(), {})
+})
+
+test('settings: OpenCode’s program path is saved, refreshes its provider, and can be cleared or changed to a missing program', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-opencode-settings-'))
+  const userHome = path.join(dir, 'home')
+  const dataDir = path.join(dir, 'data')
+  const bin = path.join(dir, 'bin')
+  const scratch = path.join(dir, 'tmp')
+  for (const folder of [userHome, dataDir, bin, scratch]) fs.mkdirSync(folder, { recursive: true })
+  const fake = copyOpencode(path.join(dir, 'fake-opencode'))
+  const missing = path.join(dir, 'no-such-opencode')
+  if (process.platform !== 'win32') fs.symlinkSync(process.execPath, path.join(bin, 'node'))
+  const probe = http.createServer()
+  await new Promise((resolve) => probe.listen(0, '127.0.0.1', resolve))
+  const port = probe.address().port
+  await new Promise((resolve) => probe.close(resolve))
+  const server = spawn(process.execPath, ['src/index.ts'], {
+    env: {
+      ...process.env,
+      HOME: userHome,
+      OPENKUMI_HOME: dataDir,
+      OPENKUMI_PORT: String(port),
+      OPENKUMI_MOCK: '1',
+      OPENKUMI_TELEMETRY: '0',
+      OPENKUMI_ENABLE_OPENCODE: '1',
+      OPENKUMI_OPENCODE_BIN: '',
+      OPENKUMI_CODEX_BIN: missing,
+      OPENKUMI_CLAUDE_BIN: missing,
+      OPENKUMI_GROK_BIN: missing,
+      OPENKUMI_AGY_BIN: missing,
+      OPENKUMI_TAILSCALE_BIN: missing,
+      TMPDIR: scratch,
+      XDG_CONFIG_HOME: path.join(dir, 'config'),
+      XDG_DATA_HOME: path.join(dir, 'xdg-data'),
+      XDG_CACHE_HOME: path.join(dir, 'cache'),
+      XDG_STATE_HOME: path.join(dir, 'state'),
+      PATH: process.platform === 'win32' ? process.env.PATH : `${bin}${path.delimiter}${path.dirname(process.execPath)}`,
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  let stderr = ''
+  server.stderr.on('data', (data) => (stderr += String(data)))
+  const exited = new Promise((resolve) => server.once('exit', resolve))
+  try {
+    await new Promise((resolve, reject) => {
+      server.stdout.on('data', (data) => String(data).includes('running at') && resolve())
+      exited.then((code) => reject(new Error(`server exited with ${code}: ${stderr}`)))
+    })
+    const token = JSON.parse(fs.readFileSync(path.join(dataOf(dataDir), 'auth.json'), 'utf8')).accessToken
+    const call = async (method, url, body) => {
+      const res = await fetch(`http://127.0.0.1:${port}${url}`, {
+        method,
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: body ? JSON.stringify(body) : undefined,
+      })
+      const json = await res.json()
+      if (!res.ok) throw new Error(`${method} ${url}: ${json.error}`)
+      return json
+    }
+    const provider = async (check) => until(async () => {
+      const p = (await call('GET', '/api/state')).providers.find((item) => item.id === 'opencode')
+      return p && p.detail !== 'Checking…' && check(p) && p
+    }, 20_000)
+    await provider(() => true)
+
+    const stored = () => JSON.parse(fs.readFileSync(path.join(dataOf(dataDir), 'settings.json'), 'utf8'))
+    const saved = await call('PATCH', '/api/settings', { opencodePath: fake.program })
+    assert.equal(saved.opencodePath, fake.program)
+    assert.equal(stored().opencodePath, fake.program)
+    const ready = await provider((p) => p.connected && p.enabled && p.path === fake.program)
+    assert.deepEqual(
+      [ready.kind, ready.name, ready.detail, ready.version, ready.hint, path.basename(ready.path)],
+      ['cli', 'OpenCode', 'Signed in with OpenCode', '2.6.6', '2 models available.', path.basename(fake.program)],
+    )
+    assert.deepEqual((await call('GET', '/api/providers/opencode/models')).map((m) => m.id), ['default', 'demo/sample', 'demo/other'])
+
+    // A program that is not there is reported as missing, and is not offered as a working provider.
+    const changed = await call('PATCH', '/api/settings', { opencodePath: missing })
+    assert.equal(changed.opencodePath, missing)
+    assert.equal(stored().opencodePath, missing)
+    const gone = await provider((p) => !p.connected && !p.enabled)
+    assert.equal(gone.detail, 'Not found')
+  } finally {
+    server.kill('SIGTERM')
+    const late = setTimeout(() => server.kill('SIGKILL'), 5000)
+    await exited
+    clearTimeout(late)
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+  }
 })
 
 test('access: another computer is let in by pairing, with a key of its own that can be taken away', async () => {
