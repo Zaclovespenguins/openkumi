@@ -3931,6 +3931,31 @@ test('logins: the owner signs in by hand and keeps what they typed, the bot’s 
   await until(async () => !(await up(LOCAL_PORT)), 15_000)
 })
 
+test('the model picker can switch a bot to an opt-in OpenCode model', async () => {
+  const data = `${tmp}/opencode-app`
+  fs.mkdirSync(data)
+  fs.writeFileSync(`${data}/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local' }))
+  const win = await launch({
+    ...env,
+    OPENKUMI_DESKTOP_DATA: data,
+    OPENKUMI_HOME: `${tmp}/opencode-home`,
+    OPENKUMI_ENABLE_OPENCODE: '1',
+    OPENKUMI_OPENCODE_BIN: path.resolve(import.meta.dirname, '../../server/test/fixtures/fake-opencode.mjs'),
+  })
+  await showsBot(win, 'Kumi')
+  const state = () => ask(LOCAL_PORT, 'opencode-home', 'GET', '/api/state')
+  await until(async () => (await state()).providers.some((p) => p.id === 'opencode' && p.enabled), 20_000)
+  await win.getByRole('button', { name: 'Model', exact: true }).click()
+  await win.getByRole('tab', { name: 'OpenCode', exact: true }).click()
+  await win.locator('.model-row', { hasText: 'demo / sample' }).click()
+  await until(async () => (await state()).bots.some((b) => b.name === 'Kumi' && b.provider === 'opencode' && b.model === 'demo/sample'), 10_000)
+  await win.keyboard.press('Escape')
+  await win.locator('.composer .composer-input').fill('ping')
+  await win.getByRole('button', { name: 'Send', exact: true }).click()
+  await win.locator('.msg.assistant', { hasText: 'pong' }).waitFor({ timeout: 20_000 })
+  await app.close()
+})
+
 test('the model picker offers every provider that is on and its models, and picking one moves the bot to it', async () => {
   fs.writeFileSync(`${tmp}/app/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local' }))
   const win = await launch()
