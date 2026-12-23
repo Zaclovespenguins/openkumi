@@ -271,8 +271,6 @@ before(async () => {
       CODEX_HOME: codexHome,
       OPENKUMI_GROK_BIN: path.resolve('test/fixtures/fake-grok.mjs'),
       OPENKUMI_AGY_BIN: path.resolve('test/fixtures/fake-agy.mjs'),
-      // OpenCode is opt-in, and its fake program is copied beside a sidecar that keeps its request log.
-      OPENKUMI_ENABLE_OPENCODE: '1',
       OPENKUMI_OPENCODE_BIN: fakeOpencode.program,
       // And for Tailscale's, which says this computer is on a tailnet.
       OPENKUMI_TAILSCALE_BIN: path.resolve('test/fixtures/fake-tailscale.mjs'),

@@ -62,7 +62,7 @@ does not remove the version another is still running, and each looks every 15 se
 version another one put in place, to start it too.
 
 The service runs as you, not as the system, because the bots use your sign-ins to Claude Code,
-Codex, Grok, Antigravity and OpenCode (when enabled). On Linux it asks to keep running after you log out; where the
+Codex, Grok, Antigravity and OpenCode. On Linux it asks to keep running after you log out; where the
 system does not allow that, `openkumi service install` says how an administrator can.
 
 ## Environment variables

@@ -8,7 +8,6 @@ import path from 'node:path'
 import type { ModelInfo, ProviderInfo } from '@openkumi/shared'
 import { settings } from '../settings.ts'
 import { findBinary, launcher } from './cli.ts'
-import { turn } from './opencode-acp.ts'
 import { discoveryEnv } from './opencode-env.ts'
 import type { Provider, TurnRequest } from './types.ts'
 
@@ -333,6 +332,8 @@ async function* runTurn(req: TurnRequest) {
   if (req.session !== null && (!req.session || !fs.lstatSync(sessionMarker(req.cwd, req.session), { throwIfNoEntry: false })?.isFile())) {
     throw new Error('This OpenCode conversation is unavailable for this bot.')
   }
+  // Attachment handling in ACP imports the provider registry through the workspace.
+  const { turn } = await import('./opencode-acp.ts')
   for await (const event of turn(program, req)) {
     if (event.type === 'session' && req.session === null) {
       fs.writeFileSync(sessionMarker(req.cwd, event.id), '', { flag: 'wx', mode: 0o600 })

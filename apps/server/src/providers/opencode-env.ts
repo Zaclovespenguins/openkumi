@@ -73,7 +73,7 @@ function cleanEnv(): NodeJS.ProcessEnv {
 }
 
 /**
- * The user's existing OpenCode data root. Phase 1 is experimental and shares this directory so
+ * Share the user's existing OpenCode data root so
  * stored login credentials, including logout/revocation, stay authoritative without copying them.
  * Only an absolute XDG_DATA_HOME is used; a relative value is ignored per the XDG spec.
  */
@@ -204,7 +204,7 @@ export async function prepare(req: TurnRequest): Promise<{ cwd: string; env: Nod
 }
 
 /**
- * Environment for OpenCode discovery/auth/model commands (`--standalone` in Phase 1).
+ * Environment for standalone OpenCode discovery, authentication and model commands.
  * Uses a stable private directory and the same shared OpenCode data root as `prepare`.
  */
 export async function discoveryEnv(): Promise<NodeJS.ProcessEnv> {

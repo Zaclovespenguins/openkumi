@@ -36,7 +36,6 @@ async function start(home, { codex = false, claude = false, agy = '', opencode =
       OPENKUMI_GROK_BIN: missing,
       OPENKUMI_AGY_BIN: agy ? fixture('fake-agy.mjs') : missing,
       OPENKUMI_FAKE_AGY_SIGNED_OUT: agy === 'signed out' ? '1' : '',
-      OPENKUMI_ENABLE_OPENCODE: opencode ? '1' : '',
       OPENKUMI_OPENCODE_BIN: opencode ? opencodeBin() : missing,
     },
     stdio: ['ignore', 'pipe', 'inherit'],
@@ -106,7 +105,8 @@ test('on a fresh install with only Claude Code signed in, Kumi runs on Claude Co
     assert.deepEqual(state.providers.filter((p) => p.connected).map((p) => p.id).filter((id) => id !== 'local'), ['claude-code'])
     // It is the only one that is on: the others were not found, and are off until they are.
     assert.deepEqual(state.providers.filter((p) => p.enabled).map((p) => p.id).filter((id) => id !== 'local'), ['claude-code'])
-    assert.deepEqual(state.providers.filter((p) => p.id !== 'local' && p.id !== 'claude-code').map((p) => p.enabled), [false, false, false, false])
+    const openCode = state.providers.find((p) => p.id === 'opencode')
+    assert.deepEqual([openCode.connected, openCode.enabled, openCode.detail], [false, false, 'Not found'])
     // The look at the engines is announced first, and Kumi's move right after it.
     const kumi = await until(async () => {
       const bot = kumiOf(await server.api('GET', '/api/state'))

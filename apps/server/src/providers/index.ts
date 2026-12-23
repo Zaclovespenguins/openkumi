@@ -162,8 +162,7 @@ const mock: Provider = {
 
 // The order is the order of preference when a new bot runs on neither what Settings names nor what the main assistant runs on.
 const providers: Provider[] = [
-  codex, claudeCode, grok, antigravity,
-  ...(process.env.OPENKUMI_ENABLE_OPENCODE === '1' ? [opencode] : []),
+  codex, claudeCode, grok, antigravity, opencode,
   localModels, openaiCompat, ...(process.env.OPENKUMI_MOCK ? [mock] : []),
 ]
 

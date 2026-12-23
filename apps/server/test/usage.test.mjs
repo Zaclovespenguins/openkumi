@@ -37,7 +37,7 @@ const fixture = (name) => path.resolve('test/fixtures', name)
 
 async function start(home, env = {}) {
   const server = spawn(process.execPath, ['src/index.ts'], {
-    env: { ...process.env, OPENKUMI_HOME: home, OPENKUMI_PORT: String(PORT), OPENKUMI_MOCK: '1', OPENKUMI_TELEMETRY: '0', OPENKUMI_PRICES_URL: PRICES, OPENKUMI_CLAUDE_BIN: fixture('fake-claude.mjs'), OPENKUMI_CODEX_BIN: fixture('fake-codex.mjs'), OPENKUMI_AGY_BIN: fixture('fake-agy.mjs'), OPENKUMI_ENABLE_OPENCODE: '', ...env },
+    env: { ...process.env, OPENKUMI_HOME: home, OPENKUMI_PORT: String(PORT), OPENKUMI_MOCK: '1', OPENKUMI_TELEMETRY: '0', OPENKUMI_PRICES_URL: PRICES, OPENKUMI_CLAUDE_BIN: fixture('fake-claude.mjs'), OPENKUMI_CODEX_BIN: fixture('fake-codex.mjs'), OPENKUMI_AGY_BIN: fixture('fake-agy.mjs'), OPENKUMI_OPENCODE_BIN: opencodeBin(), ...env },
     stdio: ['ignore', 'pipe', 'inherit'],
   })
   const exited = new Promise((resolve) => server.on('exit', resolve))
@@ -114,12 +114,11 @@ function table(usage) {
 
 test('what each bot’s model used is counted by provider and model, with what it would cost as API calls', () =>
   withHome(async (home) => {
-    const withOpenCode = { OPENKUMI_ENABLE_OPENCODE: '1', OPENKUMI_OPENCODE_BIN: opencodeBin() }
     const ready = (server) => until(async () => {
       const providers = (await server.api('GET', '/api/state')).providers
       return ['claude-code', 'codex', 'antigravity', 'opencode'].every((id) => providers.find((p) => p.id === id)?.connected)
     })
-    let server = await start(home, withOpenCode)
+    let server = await start(home)
     await ready(server)
     const before = await server.api('GET', '/api/usage')
     assert.deepEqual([before.rows, before.since], [[], null], 'something was counted before any bot ran')
@@ -175,7 +174,7 @@ test('what each bot’s model used is counted by provider and model, with what i
 
     // Started again, the server still knows where Claude Code's count for the conversation stood: the next turn adds only itself.
     await server.stop()
-    server = await start(home, withOpenCode)
+    server = await start(home)
     await ready(server)
     await say(server, bots['claude-code'], 'three')
     assert.deepEqual(table(await server.api('GET', '/api/usage?days=30')).find((row) => row[0] === 'claude-code'), ['claude-code', 'claude-test-1', 300, 180, 30, 0.75])

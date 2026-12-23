@@ -1,6 +1,6 @@
 ---
 title: "Engines and models: Claude Code, Codex, Grok, Antigravity, OpenCode and local models"
-description: "What bots run on: how OpenKumi starts the Claude Code, Codex, Grok and Antigravity programs, and opt-in OpenCode, for a turn, what it switches off in them, and how it runs local models and APIs itself."
+description: "What bots run on: how OpenKumi starts the Claude Code, Codex, Grok, Antigravity and OpenCode programs for a turn, what it switches off in them, and how it runs local models and APIs itself."
 ---
 
 import { Aside } from '@astrojs/starlight/components'
@@ -9,8 +9,7 @@ import EngineTurn from '../../../components/diagrams/EngineTurn.astro'
 
 Bots run on an **engine** by default: a program that keeps the conversation and runs the
 model-and-tools loop itself. OpenKumi also has a **loop of its own**, which asks a model for one
-step at a time; it is what bots on local models or an OpenAI-compatible API run on. OpenCode is
-an opt-in engine: the server offers it only when started with `OPENKUMI_ENABLE_OPENCODE=1`.
+step at a time; it is what bots on local models or an OpenAI-compatible API run on.
 Tool calls are carried out and recorded the same way on either path. What changes is whose model
 and account the bot runs on.
 
@@ -18,8 +17,8 @@ and account the bot runs on.
 
 ## A turn on an engine
 
-For each turn, OpenKumi starts the `claude`, `codex`, `grok` or `agy` program installed on the
-computer (or `opencode`, when enabled), gives it the bot's instructions and what was said since it
+For each turn, OpenKumi starts the `claude`, `codex`, `grok`, `agy` or `opencode` program installed on the
+computer, gives it the bot's instructions and what was said since it
 last ran, and serves the bot's tools to it over MCP at an address that exists only for that turn.
 
 - **The tools address** is `http://127.0.0.1:4317/mcp/<token>` (at the port of the bot's own
@@ -37,7 +36,7 @@ last ran, and serves the bot's tools to it over MCP at an address that exists on
   apps use it, with a process of its own for each conversation. The bot's tools are given
   to it with the conversation, and the bot's instructions are added to Antigravity's own: it has no
   way to replace them. It runs in a folder of the bot's own (`private/antigravity/`).
-- **OpenCode** (opt-in) also runs as its Agent Client Protocol server (`opencode acp`). Each turn
+- **OpenCode** also runs as its Agent Client Protocol server (`opencode acp`). Each turn
   gets a generated configuration in a folder of the bot's own (`private/opencode/`), with its
   built-in tools denied, OpenKumi's MCP tools allowed one call at a time, and its own web search
   allowed only when the bot's **Web search** is on. The bot's instructions are sent with the

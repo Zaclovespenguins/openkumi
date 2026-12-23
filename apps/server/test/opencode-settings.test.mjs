@@ -32,7 +32,6 @@ test('other CLI providers do not inherit an OpenCode session or config', () => {
 test('changing the configured OpenCode path refreshes the registered provider', async () => {
   const missing = path.join(home, 'no-such-program')
   for (const engine of ['CLAUDE', 'CODEX', 'GROK', 'AGY']) process.env[`OPENKUMI_${engine}_BIN`] = missing
-  process.env.OPENKUMI_ENABLE_OPENCODE = '1'
   delete process.env.OPENKUMI_OPENCODE_BIN
   const { getProvider, providersLooked } = await import('../src/providers/index.ts')
   const provider = getProvider('opencode')
