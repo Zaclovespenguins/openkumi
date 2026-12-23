@@ -1,3 +1,4 @@
+import { opencodeBin } from './fixtures/opencode-bin.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -17,6 +18,7 @@ test('OpenCode path defaults to discovery and the environment override wins', ()
   assert.equal(settings().opencodePath, configured)
   process.env.OPENKUMI_OPENCODE_BIN = process.execPath
   assert.equal(findBinary('opencode', 'OPENKUMI_OPENCODE_BIN', settings().opencodePath), process.execPath)
+  delete process.env.OPENKUMI_OPENCODE_BIN
 })
 
 test('other CLI providers do not inherit an OpenCode session or config', () => {
@@ -27,10 +29,18 @@ test('other CLI providers do not inherit an OpenCode session or config', () => {
   assert.equal(env.OPENCODE_CONFIG_CONTENT, undefined)
 })
 
-test('the experimental provider follows Antigravity when enabled', async () => {
+test('changing the configured OpenCode path refreshes the registered provider', async () => {
+  const missing = path.join(home, 'no-such-program')
+  for (const engine of ['CLAUDE', 'CODEX', 'GROK', 'AGY']) process.env[`OPENKUMI_${engine}_BIN`] = missing
   process.env.OPENKUMI_ENABLE_OPENCODE = '1'
-  const { getProvider, providerInfos } = await import('../src/providers/index.ts')
-  const ids = providerInfos().map(p => p.id)
-  assert.equal(ids[ids.indexOf('antigravity') + 1], 'opencode')
-  assert.equal(getProvider('opencode').info().kind, 'cli')
+  delete process.env.OPENKUMI_OPENCODE_BIN
+  const { getProvider, providersLooked } = await import('../src/providers/index.ts')
+  const provider = getProvider('opencode')
+  updateSettings({ opencodePath: opencodeBin() })
+  await providersLooked()
+  assert.equal(provider.info().connected, true)
+  updateSettings({ opencodePath: missing })
+  await providersLooked()
+  assert.equal(provider.info().connected, false)
+  assert.equal(provider.info().detail, 'Not found')
 })

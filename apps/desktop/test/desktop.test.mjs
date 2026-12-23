@@ -3,6 +3,7 @@
 //   OPENKUMI_DESKTOP_APP   the program inside a packaged app, to test that instead of the source
 //   OPENKUMI_TEST_SHOW=1   show the window while the tests run
 //   OPENKUMI_TEST_NO_DICTATION=1   leave out dictation, on a Mac whose system could take it but has no speech models
+import { opencodeBin } from '../../server/test/fixtures/opencode-bin.mjs'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import crypto from 'node:crypto'
@@ -3940,7 +3941,7 @@ test('the model picker can switch a bot to an opt-in OpenCode model', async () =
     OPENKUMI_DESKTOP_DATA: data,
     OPENKUMI_HOME: `${tmp}/opencode-home`,
     OPENKUMI_ENABLE_OPENCODE: '1',
-    OPENKUMI_OPENCODE_BIN: path.resolve(import.meta.dirname, '../../server/test/fixtures/fake-opencode.mjs'),
+    OPENKUMI_OPENCODE_BIN: opencodeBin(),
   })
   await showsBot(win, 'Kumi')
   const state = () => ask(LOCAL_PORT, 'opencode-home', 'GET', '/api/state')

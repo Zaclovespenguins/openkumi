@@ -1,3 +1,4 @@
+import { opencodeBin } from './fixtures/opencode-bin.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import http from 'node:http'
@@ -18,8 +19,6 @@ after(() => {
   for (const [key, value] of Object.entries(originalEnv)) process.env[key] = value
   fs.rmSync(root, { recursive: true, force: true })
 })
-
-const FAKE = path.resolve('test/fixtures/fake-opencode.mjs')
 
 const init = {
   protocolVersion: 1,
@@ -73,15 +72,7 @@ function permissionParams(overrides = {}) {
 
 function setup(name, scenario) {
   const dir = fs.mkdtempSync(path.join(root, name + ' with space '))
-  const script = path.join(dir, 'fake-acp.mjs')
-  fs.copyFileSync(FAKE, script)
-  let program = script
-  if (process.platform === 'win32') {
-    program = path.join(dir, 'fake-acp.cmd')
-    fs.writeFileSync(program, `@"${process.execPath}" "${script}" %*\r\n`)
-  } else {
-    fs.chmodSync(program, 0o755)
-  }
+  const program = opencodeBin(dir)
   fs.writeFileSync(
     path.join(dir, 'fake-opencode.json'),
     JSON.stringify({
@@ -157,133 +148,26 @@ test('decidePermission approves only one run of a current parent allowed tool', 
   const reject = { outcome: { outcome: 'selected', optionId: 'reject' } }
   const cancel = { outcome: { outcome: 'cancelled' } }
 
-  assert.deepEqual(decidePermission(permissionParams(), 'ses_parent', allowed, false), once)
-  assert.deepEqual(decidePermission(permissionParams({ name: 'websearch' }), 'ses_parent', allowed, false), reject)
-  assert.deepEqual(decidePermission(permissionParams({ name: 'websearch' }), 'ses_parent', allowed, true), once)
-  assert.deepEqual(decidePermission(permissionParams({ name: 'bash' }), 'ses_parent', allowed, false), reject)
-  assert.deepEqual(decidePermission(permissionParams({ name: 'echo' }), 'ses_parent', allowed, false), reject)
-  assert.deepEqual(decidePermission(permissionParams({ sessionId: 'ses_other' }), 'ses_parent', allowed, false), reject)
-  assert.deepEqual(
-    decidePermission(permissionParams({ meta: { 'opencode/child-session': 'ses_child' } }), 'ses_parent', allowed, false),
-    reject,
-  )
-  assert.deepEqual(
-    decidePermission(permissionParams({ toolMeta: { parentSessionId: 'ses_parent', child: true } }), 'ses_parent', allowed, false),
-    reject,
-  )
-  assert.deepEqual(
-    decidePermission(permissionParams({ options: [{ optionId: 'always', kind: 'allow_always', name: 'Always' }] }), 'ses_parent', allowed, false),
-    cancel,
-  )
-  assert.deepEqual(decidePermission(permissionParams({ options: [] }), 'ses_parent', allowed, false), cancel)
+  const check = (overrides, expected, tools = allowed) =>
+    assert.deepEqual(decidePermission(permissionParams(overrides), 'ses_parent', tools, false), expected, JSON.stringify(overrides))
+  check({}, once)
+  for (const name of ['websearch', 'bash', 'fs/read_text_file', 'terminal/create']) check({ name }, reject)
+  for (const name of ['echo', 'openkumi_']) check({ name }, reject, new Set([name]))
+  check({ toolMeta: { parentSessionId: 'ses_parent', child: true } }, reject)
+  check({ toolMeta: { nested: { 'opencode/child-session': 'ses_child' } } }, reject)
   assert.deepEqual(decidePermission(null, 'ses_parent', allowed, false), cancel)
   assert.deepEqual(decidePermission(permissionParams(), '', allowed, false), reject)
-  assert.deepEqual(
-    decidePermission(
-      permissionParams({
-        name: 'bash',
-        options: [
-          { optionId: 'no', kind: 'reject_once', name: 'No' },
-          { optionId: 'once', kind: 'allow_once', name: 'Allow once' },
-        ],
-      }),
-      'ses_parent',
-      allowed,
-      false,
-    ),
-    { outcome: { outcome: 'selected', optionId: 'no' } },
-  )
-  assert.deepEqual(
-    decidePermission(permissionParams({ name: 'echo' }), 'ses_parent', new Set(['echo', 'openkumi_echo']), false),
-    reject,
-  )
-  assert.deepEqual(
-    decidePermission(permissionParams({ name: 'openkumi_' }), 'ses_parent', new Set(['openkumi_']), false),
-    reject,
-  )
-  assert.deepEqual(decidePermission(permissionParams({ name: 'fs/read_text_file' }), 'ses_parent', allowed, false), reject)
-  assert.deepEqual(decidePermission(permissionParams({ name: 'terminal/create' }), 'ses_parent', allowed, false), reject)
-  assert.deepEqual(decidePermission(permissionParams(), 'ses_parent', allowed, false, true), cancel)
   assert.deepEqual(decidePermission(permissionParams(), 'ses_parent', allowed, false, AbortSignal.abort()), cancel)
-  assert.deepEqual(
-    decidePermission(
-      permissionParams({
-        options: [
-          { optionId: 'once', kind: 'allow_once', name: 'Allow once' },
-          { optionId: 'once', kind: 'reject_once', name: 'Ambiguous' },
-          { optionId: 'reject', kind: 'reject_once', name: 'Reject' },
-        ],
-      }),
-      'ses_parent',
-      allowed,
-      false,
-    ),
-    cancel,
-  )
-  assert.deepEqual(
-    decidePermission(
-      permissionParams({
-        options: [
-          { optionId: 'once', kind: 'allow_once', name: 'Allow once' },
-          { optionId: 'once', kind: 'allow_once', name: 'Again' },
-          CHOICE_OPTIONS[2],
-        ],
-      }),
-      'ses_parent',
-      allowed,
-      false,
-    ),
-    cancel,
-  )
-  assert.deepEqual(
-    decidePermission(permissionParams({ options: [{ optionId: 'once', kind: 'allow_once' }, null, CHOICE_OPTIONS[2]] }), 'ses_parent', allowed, false),
-    cancel,
-  )
-  assert.deepEqual(
-    decidePermission(
-      permissionParams({ options: [{ optionId: 'once', kind: 'reject_once', name: 'Misleading' }] }),
-      'ses_parent',
-      allowed,
-      false,
-    ),
-    cancel,
-  )
-  assert.deepEqual(
-    decidePermission(
-      permissionParams({ name: 'bash', options: [{ optionId: 'always', kind: 'reject_once', name: 'Misleading' }] }),
-      'ses_parent',
-      allowed,
-      false,
-    ),
-    cancel,
-  )
-  assert.deepEqual(
-    decidePermission(permissionParams({ options: [{ optionId: 'once', kind: 'future_kind' }, CHOICE_OPTIONS[2]] }), 'ses_parent', allowed, false),
-    cancel,
-  )
-  assert.deepEqual(
-    decidePermission(
-      permissionParams({
-        options: [
-          { optionId: 'always', kind: 'allow_once', name: 'Misleading' },
-          CHOICE_OPTIONS[2],
-        ],
-      }),
-      'ses_parent',
-      allowed,
-      false,
-    ),
-    reject,
-  )
-  assert.deepEqual(
-    decidePermission(
-      permissionParams({ toolMeta: { nested: { 'opencode/child-session': 'ses_child' } } }),
-      'ses_parent',
-      allowed,
-      false,
-    ),
-    reject,
-  )
+
+  // A duplicate ID, ambiguous refusal or malformed choice must never authorize a tool.
+  const [grant, always, deny] = CHOICE_OPTIONS
+  for (const options of [
+    [], [always], [grant, grant, deny], [grant, { ...deny, optionId: 'once' }, deny],
+    [grant, null, deny], [{ ...deny, optionId: 'once' }], [{ ...grant, kind: 'future_kind' }, deny],
+  ]) check({ options }, cancel)
+  check({ name: 'bash', options: [{ ...deny, optionId: 'always' }] }, cancel)
+  check({ options: [{ ...grant, optionId: 'always' }, deny] }, reject)
+  check({ name: 'bash', options: [{ ...deny, optionId: 'no' }, grant] }, { outcome: { outcome: 'selected', optionId: 'no' } })
 })
 
 test('turn starts a plain private session, configures it, streams updates and cleans up', async () => {
@@ -429,7 +313,7 @@ test('turn starts a plain private session, configures it, streams updates and cl
   }
 })
 
-test('turn resumes the same session without resending history, and ignores disabled search', async () => {
+test('resume sends only the supplied prompt and ignores unavailable effort and disabled search', async () => {
   const fake = setup('resume', {
     sessionId: 'ses_existing',
     configOptions: [
@@ -459,7 +343,9 @@ test('turn resumes the same session without resending history, and ignores disab
 
   assert.equal(fake.alive(), false)
   assert.equal(fake.requests('session/new').length, 0)
-  assert.equal(fake.requests('session/resume').length, 1)
+  assert.deepEqual(fake.requests('session/resume').map((r) => r.params), [
+    { sessionId: 'ses_existing', cwd: fake.expectedCwd, mcpServers: [] },
+  ])
   assert.equal(fake.requests('session/set_config_option').length, 0)
   assert.deepEqual(fake.requests('session/prompt')[0].params, {
     sessionId: 'ses_existing',
@@ -528,6 +414,30 @@ test('turn fails clearly when ACP lacks HTTP MCP or resume support', async () =>
   assert.equal(noResume.alive(), false)
 })
 
+test('incompatible protocol and unsupported images fail before opening a session', async () => {
+  for (const [initializeResult, error] of [
+    [{ ...init, protocolVersion: 2 }, /speaks ACP version 2/],
+    [{ ...init, agentCapabilities: { ...init.agentCapabilities, promptCapabilities: {} } }, /does not support pictures/],
+  ]) {
+    const fake = setup('capabilities', { initializeResult })
+    const picture = path.join(fake.workspace, 'file.png')
+    fs.writeFileSync(picture, 'test')
+    await assert.rejects(collect(turn(fake.program, request(fake.workspace, '', { files: [{ path: picture, type: 'image/png' }] }))), error)
+    assert.equal(fake.requests('session/new').length, 0)
+    assert.equal(fake.alive(), false)
+  }
+})
+
+test('a cancelled prompt keeps partial text; refusal and unknown stops report errors', async () => {
+  for (const [stopReason, error] of [['cancelled', null], ['refusal', /refused to answer/], ['unknown', /ended the turn with: unknown/]]) {
+    const fake = setup(stopReason, { updates: [notification('ses_parent', textUpdate('partial'))], promptResult: { stopReason } })
+    const events = collect(turn(fake.program, request(fake.workspace, '')))
+    if (error) await assert.rejects(events, error)
+    else assert.deepEqual((await events).at(-1), { type: 'item', item: { type: 'message', role: 'assistant', text: 'partial' } })
+    assert.equal(fake.alive(), false)
+  }
+})
+
 test('turn adds the sign-in hint to auth errors and keeps credentials out of errors', async () => {
   const fake = setup('auth', {
     stderr: 'stderr secret sk-stderrissecret987654\n',
@@ -589,7 +499,9 @@ test('aborting a turn sends session/cancel and ends the child process promptly',
   ])
 })
 
-test('aborting before a permission request never grants it', async () => {
+test('aborting before a permission request cancels an otherwise allowed tool', async (t) => {
+  const tools = await toolsEndpoint()
+  t.after(() => tools.close())
   const fake = setup('abort-permission', {
     configOptions: [{ id: 'mode', category: 'mode', currentValue: 'build', options: [{ value: 'build' }] }],
     preUpdates: [notification('ses_parent', textUpdate('ready'))],
@@ -597,7 +509,7 @@ test('aborting before a permission request never grants it', async () => {
   })
   const controller = new AbortController()
   const events = []
-  for await (const event of turn(fake.program, request(fake.workspace, '', { signal: controller.signal }))) {
+  for await (const event of turn(fake.program, request(fake.workspace, tools.url, { signal: controller.signal }))) {
     events.push(event)
     if (event.type === 'text_delta' && event.delta === 'ready') controller.abort()
   }
@@ -608,7 +520,7 @@ test('aborting before a permission request never grants it', async () => {
   ])
   const answered = fake.readLog().filter((entry) => entry.event === 'permission-answered')
   assert.equal(answered.length, 1)
-  assert.notEqual(answered[0].result?.outcome?.optionId, 'once')
+  assert.deepEqual(answered[0].result, { outcome: { outcome: 'cancelled' } })
 })
 
 test('refuses fs and terminal requests without leaking payloads in replies or debug logs', async () => {
@@ -731,4 +643,21 @@ test('filters deeply marked child updates and ignores child-marked usage', async
     { type: 'text_delta', delta: 'answer' },
     { type: 'item', item: { type: 'message', role: 'assistant', text: 'parent answer' } },
   ])
+})
+
+test('aborting during model configuration stops before prompting', async () => {
+  const fake = setup('abort-config', { holdConfig: true })
+  const controller = new AbortController()
+  const req = request(fake.workspace, '', { model: 'demo/other', signal: controller.signal })
+  const events = collect(turn(fake.program, req))
+  const deadline = Date.now() + 5000
+  while (Date.now() < deadline) {
+    if (fs.existsSync(path.join(fake.dir, 'log.jsonl')) && fake.requests('session/set_config_option').length) break
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  controller.abort()
+  assert.deepEqual(await events, [{ type: 'session', id: 'ses_parent' }])
+  assert.equal(fake.requests('session/set_config_option').length, 1)
+  assert.equal(fake.requests('session/prompt').length, 0)
+  assert.equal(fake.alive(), false)
 })

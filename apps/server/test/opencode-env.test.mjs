@@ -141,7 +141,7 @@ test('prepare creates a private per-bot layout and strict default-deny config', 
   assert.equal(fs.existsSync(path.join(sharedData, 'opencode')), false)
 })
 
-test('websearch config variants are isolated and replacement is restrictive and atomic', async () => {
+test('websearch config variants are isolated and replacement leaves a symlink target untouched', async () => {
   const workspace = path.join(root, 'bots', 'two', 'workspace')
   const botRoot = path.resolve(workspace, '..', 'private', 'opencode')
   const [enabled, disabled] = await Promise.all([prepare(request(workspace, true)), prepare(request(workspace, false))])
@@ -203,13 +203,7 @@ test('prepare refuses a symlinked private root instead of changing data outside 
 })
 
 test('prepare and discovery inherit only allowlisted provider API keys and redirect all private path variables', async () => {
-  const inheritedProviderKeys = Object.fromEntries(providerKeys.map((key) => [key, undefined]))
-  const knownKeys = {
-    OPENAI_API_KEY: 'sk-test-secret',
-    ANTHROPIC_API_KEY: 'sk-ant-test-secret',
-    GEMINI_API_KEY: 'gemini-test-secret',
-    OPENROUTER_API_KEY: 'or-test-secret',
-  }
+  const knownKeys = Object.fromEntries(providerKeys.map((key) => [key, `test-${key}`]))
   const blocked = [
     'OPENCODE_CONFIG',
     'OPENCODE_CONFIG_CONTENT',
@@ -232,27 +226,8 @@ test('prepare and discovery inherit only allowlisted provider API keys and redir
     'BASH_ENV',
   ]
   const dangerous = {
-    ...inheritedProviderKeys,
     ...knownKeys,
-    OPENCODE_CONFIG: '/host/opencode.json',
-    OPENCODE_CONFIG_CONTENT: '{"permission":"allow"}',
-    OPENCODE_CONFIG_DIR: '/host/opencode-config',
-    OPENCODE_DB: '/host/opencode.db',
-    OPENCODE_MODELS_URL: 'https://models.invalid',
-    OPENCODE_DISABLE_PERMISSIONS: '1',
-    OPENCODE_SERVER: 'http://127.0.0.1:4096',
-    UNKNOWN_API_KEY: 'not-a-provider',
-    TAVILY_API_KEY: 'search-secret',
-    EXA_API_KEY: 'search-secret',
-    OPENAI_BASE_URL: 'https://api.invalid',
-    ANTHROPIC_BASE_URL: 'https://api.invalid',
-    HTTP_PROXY: 'http://proxy.invalid',
-    HTTPS_PROXY: 'http://proxy.invalid',
-    ALL_PROXY: 'socks5://proxy.invalid',
-    NO_PROXY: 'localhost',
-    NODE_OPTIONS: '--require /tmp/not-allowed.js',
-    LD_PRELOAD: '/tmp/not-allowed.so',
-    BASH_ENV: '/tmp/not-allowed.sh',
+    ...Object.fromEntries(blocked.map((key) => [key, 'must-not-pass'])),
     HOME: '/host/personal-home',
     XDG_CONFIG_HOME: '/host/personal-config',
     XDG_STATE_HOME: '/host/personal-state',
@@ -278,52 +253,18 @@ test('prepare and discovery inherit only allowlisted provider API keys and redir
     assert.equal(env.XDG_CACHE_HOME, path.join(botRoot, 'cache'))
     assert.equal(env.TMPDIR, path.join(botRoot, 'tmp'))
     assert.equal(env.XDG_DATA_HOME, sharedData)
-    for (const [key, value] of Object.entries(knownKeys)) assert.equal(env[key], value, `${key} should pass through`)
 
     const allowed = new Set([
-      'path',
-      'lang',
-      'language',
-      'lc_all',
-      'lc_ctype',
-      'lc_messages',
-      'tz',
-      'pathext',
-      'systemroot',
-      'systemdrive',
-      'comspec',
-      'windir',
-      'number_of_processors',
-      'processor_architecture',
-      'os',
-      'home',
-      'xdg_config_home',
-      'xdg_data_home',
-      'xdg_state_home',
-      'xdg_cache_home',
-      'tmpdir',
-      'tmp',
-      'temp',
-      'opencode_config_project_disable',
-      'opencode_disable_project_config',
-      'opencode_disable_autoupdate',
-      'opencode_disable_claude_code',
-      'opencode_disable_claude_code_prompt',
-      'opencode_disable_claude_code_skills',
-      'openai_api_key',
-      'anthropic_api_key',
-      'gemini_api_key',
-      'openrouter_api_key',
+      'path', 'lang', 'language', 'lc_all', 'lc_ctype', 'lc_messages', 'tz', 'pathext', 'systemroot', 'systemdrive',
+      'comspec', 'windir', 'number_of_processors', 'processor_architecture', 'os', 'home', 'xdg_config_home',
+      'xdg_data_home', 'xdg_state_home', 'xdg_cache_home', 'tmpdir', 'tmp', 'temp', 'opencode_config_project_disable',
+      'opencode_disable_project_config', 'opencode_disable_autoupdate', 'opencode_disable_claude_code',
+      'opencode_disable_claude_code_prompt', 'opencode_disable_claude_code_skills', ...Object.keys(knownKeys).map((key) => key.toLowerCase()),
     ])
-    for (const key of keys) assert.equal(allowed.has(key.toLowerCase()), true, `unexpected variable ${key}`)
-    for (const key of blocked) {
-      assert.equal(env[key], undefined, `${key} should not pass through`)
-    }
-
     const discovery = await discoveryEnv()
-    for (const [key, value] of Object.entries(knownKeys)) assert.equal(discovery[key], value, `${key} should pass through to discovery`)
-    for (const key of blocked) {
-      assert.equal(discovery[key], undefined, `${key} should not pass through to discovery`)
+    for (const child of [env, discovery]) {
+      for (const key of Object.keys(child)) assert.ok(allowed.has(key.toLowerCase()), `unexpected variable ${key}`)
+      for (const [key, value] of Object.entries(knownKeys)) assert.equal(child[key], value, `${key} should pass through`)
     }
   })
 })

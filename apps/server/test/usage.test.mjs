@@ -1,6 +1,7 @@
 // What the usage pages are told (src/usage.ts): the tokens each bot's model used, by provider and
 // model, what they would have cost as API calls, and how much of each plan is used. Each test runs
 // its own server, on the tests' stand-ins for the engines, with a stand-in for the list of prices.
+import { opencodeBin } from './fixtures/opencode-bin.mjs'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
@@ -32,33 +33,11 @@ await new Promise((resolve) => list.listen(0, '127.0.0.1', resolve))
 after(() => list.close())
 const PRICES = `http://127.0.0.1:${list.address().port}/prices.json`
 
-const opencodeDirs = new Set()
-after(() => {
-  for (const dir of opencodeDirs) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
-})
-
 const fixture = (name) => path.resolve('test/fixtures', name)
-
-/** A copy of the fake OpenCode program next to the sidecar its provider child reads (FAKE_* env is stripped). */
-function copyOpencode() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-opencode-bin-'))
-  opencodeDirs.add(dir)
-  const script = path.join(dir, 'fake-opencode.mjs')
-  fs.copyFileSync(fixture('fake-opencode.mjs'), script)
-  let program = script
-  if (process.platform === 'win32') {
-    program = path.join(dir, 'fake-opencode.cmd')
-    fs.writeFileSync(program, `@"${process.execPath}" "${script}" %*\r\n`)
-  } else {
-    fs.chmodSync(program, 0o755)
-  }
-  fs.writeFileSync(path.join(dir, 'fake-opencode.json'), JSON.stringify({ log: path.join(dir, 'requests.jsonl') }))
-  return program
-}
 
 async function start(home, env = {}) {
   const server = spawn(process.execPath, ['src/index.ts'], {
-    env: { ...process.env, OPENKUMI_HOME: home, OPENKUMI_PORT: String(PORT), OPENKUMI_MOCK: '1', OPENKUMI_TELEMETRY: '0', OPENKUMI_PRICES_URL: PRICES, OPENKUMI_CLAUDE_BIN: fixture('fake-claude.mjs'), OPENKUMI_CODEX_BIN: fixture('fake-codex.mjs'), OPENKUMI_AGY_BIN: fixture('fake-agy.mjs'), OPENKUMI_ENABLE_OPENCODE: '', OPENKUMI_OPENCODE_BIN: path.join(home, 'no-such-opencode'), ...env },
+    env: { ...process.env, OPENKUMI_HOME: home, OPENKUMI_PORT: String(PORT), OPENKUMI_MOCK: '1', OPENKUMI_TELEMETRY: '0', OPENKUMI_PRICES_URL: PRICES, OPENKUMI_CLAUDE_BIN: fixture('fake-claude.mjs'), OPENKUMI_CODEX_BIN: fixture('fake-codex.mjs'), OPENKUMI_AGY_BIN: fixture('fake-agy.mjs'), OPENKUMI_ENABLE_OPENCODE: '', ...env },
     stdio: ['ignore', 'pipe', 'inherit'],
   })
   const exited = new Promise((resolve) => server.on('exit', resolve))
@@ -135,7 +114,7 @@ function table(usage) {
 
 test('what each bot’s model used is counted by provider and model, with what it would cost as API calls', () =>
   withHome(async (home) => {
-    const withOpenCode = { OPENKUMI_ENABLE_OPENCODE: '1', OPENKUMI_OPENCODE_BIN: copyOpencode() }
+    const withOpenCode = { OPENKUMI_ENABLE_OPENCODE: '1', OPENKUMI_OPENCODE_BIN: opencodeBin() }
     const ready = (server) => until(async () => {
       const providers = (await server.api('GET', '/api/state')).providers
       return ['claude-code', 'codex', 'antigravity', 'opencode'].every((id) => providers.find((p) => p.id === id)?.connected)

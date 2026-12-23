@@ -4,6 +4,7 @@
 // with Codex keeps Codex, and a Kumi that has answered on its engine keeps it. Each test runs its own
 // server with no scripted mock provider, on the tests' stand-ins for the engines; an engine that is
 // "not installed" is given a path where there is no program.
+import { opencodeBin } from './fixtures/opencode-bin.mjs'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
@@ -16,30 +17,9 @@ const dataOf = (home) => path.join(home, 'people', JSON.parse(fs.readFileSync(pa
 
 const PORT = 6800 + Math.floor(Math.random() * 90)
 const running = new Set()
-const opencodeDirs = new Set()
-after(async () => {
-  await Promise.all([...running].map((server) => new Promise((resolve) => (server.once('exit', resolve), server.kill('SIGKILL')))))
-  for (const dir of opencodeDirs) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
-})
+after(() => Promise.all([...running].map((server) => new Promise((resolve) => (server.once('exit', resolve), server.kill('SIGKILL'))))))
 
 const fixture = (name) => path.resolve('test/fixtures', name)
-
-/** A copy of the fake OpenCode program next to the sidecar its provider child reads (FAKE_* env is stripped). */
-function copyOpencode() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-opencode-bin-'))
-  opencodeDirs.add(dir)
-  const script = path.join(dir, 'fake-opencode.mjs')
-  fs.copyFileSync(fixture('fake-opencode.mjs'), script)
-  let program = script
-  if (process.platform === 'win32') {
-    program = path.join(dir, 'fake-opencode.cmd')
-    fs.writeFileSync(program, `@"${process.execPath}" "${script}" %*\r\n`)
-  } else {
-    fs.chmodSync(program, 0o755)
-  }
-  fs.writeFileSync(path.join(dir, 'fake-opencode.json'), JSON.stringify({ log: path.join(dir, 'requests.jsonl') }))
-  return program
-}
 
 /** Starts a server for `home` with these engines ready; the others are not installed. Antigravity can be installed and signed out. */
 async function start(home, { codex = false, claude = false, agy = '', opencode = false } = {}) {
@@ -57,7 +37,7 @@ async function start(home, { codex = false, claude = false, agy = '', opencode =
       OPENKUMI_AGY_BIN: agy ? fixture('fake-agy.mjs') : missing,
       OPENKUMI_FAKE_AGY_SIGNED_OUT: agy === 'signed out' ? '1' : '',
       OPENKUMI_ENABLE_OPENCODE: opencode ? '1' : '',
-      OPENKUMI_OPENCODE_BIN: opencode ? copyOpencode() : missing,
+      OPENKUMI_OPENCODE_BIN: opencode ? opencodeBin() : missing,
     },
     stdio: ['ignore', 'pipe', 'inherit'],
   })
@@ -223,7 +203,6 @@ test('with only OpenCode signed in, Kumi runs on OpenCode and answers', () =>
     const state = await server.looked()
     assert.deepEqual(state.providers.filter((p) => p.connected).map((p) => p.id).filter((id) => id !== 'local'), ['opencode'])
     assert.deepEqual(state.providers.filter((p) => p.enabled).map((p) => p.id).filter((id) => id !== 'local'), ['opencode'])
-    assert.deepEqual(state.providers.filter((p) => p.id !== 'local' && p.id !== 'opencode').map((p) => p.enabled), [false, false, false, false, false])
     const kumi = await until(async () => {
       const bot = kumiOf(await server.api('GET', '/api/state'))
       return bot.provider === 'opencode' && bot

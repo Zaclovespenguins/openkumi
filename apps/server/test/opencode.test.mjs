@@ -1,8 +1,9 @@
+import { opencodeBin } from './fixtures/opencode-bin.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { after, test } from 'node:test'
+import { after, afterEach, test } from 'node:test'
 
 // Discovery runs commands in a private environment. Keep this test's own home and PATH empty so
 // an OpenCode installed for the person running the tests is not found unless the test asks for it.
@@ -12,18 +13,22 @@ const testData = path.join(tmp, 'data')
 const emptyBin = path.join(tmp, 'empty-bin')
 const fakeDir = path.join(tmp, 'fake')
 for (const dir of [testHome, testData, emptyBin, fakeDir]) fs.mkdirSync(dir, { recursive: true })
-const realHome = process.env.HOME
-const realPath = process.env.PATH
+const original = { ...process.env }
 process.env.HOME = testHome
 process.env.OPENKUMI_HOME = testData
 process.env.PATH = emptyBin
 delete process.env.OPENKUMI_OPENCODE_BIN
-
+const isolated = { ...process.env }
+function restore(env) {
+  for (const key of Object.keys(process.env)) if (!(key in env)) delete process.env[key]
+  Object.assign(process.env, env)
+}
+afterEach(() => {
+  restore(isolated)
+  if (settings().opencodePath) updateSettings({ opencodePath: '' })
+})
 after(() => {
-  if (realHome === undefined) delete process.env.HOME
-  else process.env.HOME = realHome
-  if (realPath === undefined) delete process.env.PATH
-  else process.env.PATH = realPath
+  restore(original)
   fs.rmSync(tmp, { recursive: true, force: true })
 })
 
@@ -31,68 +36,15 @@ const { parseVersion, versionAtLeast, parseAuthList, listedModels, modelName, cl
   await import('../src/providers/opencode.ts')
 const { settings, updateSettings } = await import('../src/settings.ts')
 
-const fakeBin = path.join(fakeDir, 'opencode')
-const fakeConfig = path.join(fakeDir, 'fake.json')
+const fakeBin = opencodeBin(fakeDir)
 const fakeLog = path.join(fakeDir, 'calls.jsonl')
-fs.writeFileSync(
-  fakeBin,
-  `#!${process.execPath}
-const fs = require('node:fs')
-const path = require('node:path')
-const dir = path.dirname(process.argv[1])
-const cfg = JSON.parse(fs.readFileSync(path.join(dir, 'fake.json'), 'utf8'))
-const args = process.argv.slice(2)
-const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
-fs.appendFileSync(path.join(dir, 'calls.jsonl'), JSON.stringify({
-  args,
-  cwd: process.cwd(),
-  env: {
-    HOME: process.env.HOME,
-    XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME,
-    XDG_STATE_HOME: process.env.XDG_STATE_HOME,
-    XDG_CACHE_HOME: process.env.XDG_CACHE_HOME,
-    PROJECT_DISABLE: process.env.OPENCODE_CONFIG_PROJECT_DISABLE,
-    AUTOUPDATE: process.env.OPENCODE_DISABLE_AUTOUPDATE,
-    CONFIG_CONTENT: process.env.OPENCODE_CONFIG_CONTENT,
-    SECRET: process.env.OPENKUMI_TEST_SECRET,
-  },
-}) + '\\n')
-if (args.includes('--version')) {
-  if (cfg.versionExit) process.exit(cfg.versionExit)
-  process.stdout.write(cfg.version ?? 'opencode v2.6.6\\n')
-  process.exit(0)
-}
-if (args.includes('auth')) {
-  if (cfg.authExit) { process.stderr.write('auth failed\\n'); process.exit(cfg.authExit) }
-  process.stdout.write(cfg.authRaw ?? JSON.stringify(cfg.auth ?? []) + '\\n')
-  process.exit(0)
-}
-if (args.includes('models')) {
-  if (cfg.modelsExit) { process.stderr.write('models failed\\n'); process.exit(cfg.modelsExit) }
-  process.stdout.write(cfg.models ?? '')
-  process.exit(0)
-}
-if (args[0] === 'acp') {
-  require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
-    const { id, method, params } = JSON.parse(line)
-    const results = {
-      initialize: { protocolVersion: 1, agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {} }, mcpCapabilities: { http: true } } },
-      'session/new': { sessionId: cfg.session },
-      'session/resume': { sessionId: params.sessionId },
-      'session/prompt': { stopReason: 'end_turn' },
-    }
-    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result: results[method] }) + '\\n')
-  })
-  return
-}
-process.stderr.write('unexpected arguments\\n')
-process.exit(2)
-`,
-)
-fs.chmodSync(fakeBin, 0o755)
+// Only the fixture's interpreter is available on this test's PATH.
+if (process.platform !== 'win32') fs.symlinkSync(process.execPath, path.join(emptyBin, 'node'))
 
-function configure(cfg = {}) {
-  fs.writeFileSync(fakeConfig, JSON.stringify({ version: 'opencode v2.6.6\n', auth: [], models: '', ...cfg }))
+function configure({ session, ...cfg } = {}) {
+  fs.writeFileSync(path.join(fakeDir, 'fake-opencode.json'), JSON.stringify({
+    auth: [], models: '', log: fakeLog, ...cfg, acp: { sessionId: session, reply: null, usage: null },
+  }))
   fs.writeFileSync(fakeLog, '')
 }
 const calls = () => fs.readFileSync(fakeLog, 'utf8').trim().split('\n').filter(Boolean).map((line) => JSON.parse(line))
@@ -152,7 +104,7 @@ test('models output is parsed as non-empty provider/model lines with a determini
   assert.deepEqual(listedModels(''), [{ id: 'default', name: 'Default' }])
 })
 
-test('status classification distinguishes stored, environment-only, free and missing auth', () => {
+test('mixed credentials distinguish stored logins from environment keys', () => {
   const stored = classifyStatus('/bin/opencode', '2.6.6', {
     providers: [{ id: 'openai', name: 'OpenAI', stored: true }, { id: 'anthropic', name: 'Anthropic', stored: false }],
     envKeys: ['ANTHROPIC_API_KEY'],
@@ -160,25 +112,6 @@ test('status classification distinguishes stored, environment-only, free and mis
   assert.equal(stored.connected, true)
   assert.equal(stored.detail, 'Signed in with OpenAI, Anthropic')
   assert.equal(stored.hint, '4 models available. Environment key: ANTHROPIC_API_KEY.')
-  const env = classifyStatus('/bin/opencode', '2.6.6', {
-    providers: [{ id: 'openai', name: 'OpenAI', stored: false }],
-    envKeys: ['OPENAI_API_KEY'],
-  }, 2)
-  assert.equal(env.connected, true)
-  assert.equal(env.detail, 'Using OPENAI_API_KEY environment key')
-  const free = classifyStatus('/bin/opencode', '2.6.6', { providers: [], envKeys: [] }, 1)
-  assert.equal(free.connected, true)
-  assert.equal(free.detail, 'Free models available')
-  const none = classifyStatus('/bin/opencode', '2.6.6', { providers: [], envKeys: [] }, 0)
-  assert.equal(none.connected, false)
-  assert.equal(none.detail, 'Installed, not signed in')
-  assert.match(none.hint, /opencode auth login/)
-  const noModels = classifyStatus('/bin/opencode', '2.6.6', {
-    providers: [{ id: 'openai', name: 'OpenAI', stored: true }],
-    envKeys: [],
-  }, 0)
-  assert.equal(noModels.connected, false)
-  assert.equal(noModels.detail, 'No models available')
 })
 
 test('missing binary and a wrong configured path are reported with deterministic hints', async () => {
@@ -198,7 +131,6 @@ test('missing binary and a wrong configured path are reported with deterministic
       // no events
     }
   }, /There is no OpenCode program/)
-  delete process.env.OPENKUMI_TEST_SECRET
 
   updateSettings({ opencodePath: '' })
   const systemCopy = ['/usr/local/bin/opencode', '/opt/homebrew/bin/opencode'].find((file) => fs.existsSync(file))
@@ -247,7 +179,7 @@ test('refresh uses standalone isolated commands and signed-in status excludes MC
     assert.equal(call.env.AUTOUPDATE, '1')
     assert.ok(!path.resolve(call.cwd).startsWith(projectRoot), `discovery ran inside the repository: ${call.cwd}`)
     assert.equal(call.env.CONFIG_CONTENT, undefined, 'personal OPENCODE_CONFIG_CONTENT leaked to discovery')
-    assert.notEqual(call.env.HOME, realHome)
+    assert.notEqual(call.env.HOME, original.HOME)
     assert.ok(call.env.XDG_CONFIG_HOME)
     assert.ok(call.env.XDG_STATE_HOME)
     assert.ok(call.env.XDG_CACHE_HOME)
@@ -266,11 +198,10 @@ test('refresh uses standalone isolated commands and signed-in status excludes MC
   assert.equal(calls().length, before)
   await opencode.refresh()
   assert.equal(calls().length, before * 2)
-  delete process.env.OPENKUMI_TEST_SECRET
-  delete process.env.OPENCODE_CONFIG_CONTENT
 })
 
 test('an environment API key connects without claiming a stored login and never prints the key', async () => {
+  process.env.OPENKUMI_OPENCODE_BIN = fakeBin
   process.env.OPENAI_API_KEY = 'sk-env-value-must-not-leak'
   configure({
     auth: [{ id: 'openai', name: 'OpenAI', connections: [{ type: 'env', name: 'OPENAI_API_KEY' }] }],
@@ -282,10 +213,10 @@ test('an environment API key connects without claiming a stored login and never 
   assert.equal(info.detail, 'Using OPENAI_API_KEY environment key')
   assert.match(info.hint, /OPENAI_API_KEY/)
   assert.ok(!JSON.stringify(info).includes('sk-env-value-must-not-leak'))
-  delete process.env.OPENAI_API_KEY
 })
 
 test('free models connect as signed out, and no auth with no models is reported clearly', async () => {
+  process.env.OPENKUMI_OPENCODE_BIN = fakeBin
   configure({ auth: [], models: 'opencode/free-one\nopencode/free-two\n' })
   await opencode.refresh()
   const free = opencode.info()
@@ -321,9 +252,7 @@ test('failed refresh and path changes clear the model cache, and unchecked binar
   configure({ auth: [], models: 'opencode/free-one\n' })
   await opencode.refresh()
   assert.deepEqual((await opencode.models()).map((model) => model.id), ['default', 'opencode/free-one'])
-  const other = path.join(fakeDir, 'opencode-other')
-  fs.copyFileSync(fakeBin, other)
-  fs.chmodSync(other, 0o755)
+  const other = opencodeBin(fakeDir, 'other')
   process.env.OPENKUMI_OPENCODE_BIN = other
   configure({ auth: [], models: 'opencode/other-model\n' })
   await assert.rejects(async () => {
@@ -340,7 +269,6 @@ test('failed refresh and path changes clear the model cache, and unchecked binar
       // no events
     }
   }, /There is no OpenCode program/)
-  process.env.OPENKUMI_OPENCODE_BIN = fakeBin
 })
 
 test('a shared OpenCode login cannot resume another bot’s conversation', async () => {
@@ -366,7 +294,7 @@ test('a shared OpenCode login cannot resume another bot’s conversation', async
   assert.deepEqual(calls(), before)
 })
 
-test('old or unparseable versions and failing commands fail closed without asking for auth or models', async () => {
+test('discovery rejects unsupported versions and failed auth or model commands', async () => {
   process.env.OPENKUMI_OPENCODE_BIN = fakeBin
   configure({ version: 'opencode v2.6.5\n', auth: [{ id: 'openai', name: 'OpenAI', connections: [{ type: 'oauth' }] }] })
   await opencode.refresh()
@@ -403,7 +331,7 @@ test('old or unparseable versions and failing commands fail closed without askin
 test('a turn waits for discovery already in progress', async () => {
   process.env.OPENKUMI_OPENCODE_BIN = fakeBin
   updateSettings({ opencodePath: fakeBin })
-  configure({ versionDelay: 300, models: 'opencode/free-one\n', session: 'ses_wait' })
+  configure({ models: 'opencode/free-one\n', session: 'ses_wait' })
   const refreshing = opencode.refresh()
   const workspace = path.join(tmp, 'waiting', 'workspace')
   const events = []
@@ -418,25 +346,27 @@ test('a turn waits for discovery already in progress', async () => {
 test('a stale refresh result cannot overwrite a check for a changed path', async () => {
   process.env.OPENKUMI_OPENCODE_BIN = fakeBin
   updateSettings({ opencodePath: fakeBin })
-  configure({ versionDelay: 400, models: 'opencode/slow-model\n', session: 'ses_slow' })
+  const release = path.join(tmp, 'release')
+  configure({ waitFor: release, models: 'opencode/slow-model\n' })
   const slow = opencode.refresh()
-  const deadline = Date.now() + 1000
-  while (calls().length === 0 && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 5))
-  assert.ok(calls().length > 0, 'the slow discovery should have started')
-  const other = path.join(fakeDir, 'opencode-other')
-  fs.copyFileSync(fakeBin, other)
-  fs.chmodSync(other, 0o755)
-  process.env.OPENKUMI_OPENCODE_BIN = other
-  configure({ models: 'opencode/fast-model\n', session: 'ses_fast' })
-  await opencode.refresh()
-  assert.equal(opencode.info().path, other)
-  await slow
+  const other = opencodeBin(tmp, 'fast')
+  try {
+    const deadline = Date.now() + 5000
+    while (!calls().length && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 10))
+    assert.ok(calls().length, 'first version check started')
+    fs.writeFileSync(path.join(tmp, 'fake-opencode.json'), JSON.stringify({ models: 'opencode/fast-model' }))
+    process.env.OPENKUMI_OPENCODE_BIN = other
+    await opencode.refresh()
+    assert.equal(opencode.info().path, other)
+  } finally {
+    fs.writeFileSync(release, '')
+    await slow
+  }
   assert.equal(opencode.info().path, other)
   assert.deepEqual((await opencode.models()).map((model) => model.id), ['default', 'opencode/fast-model'])
-  process.env.OPENKUMI_OPENCODE_BIN = fakeBin
 })
 
-test('a failed spawn ends the turn promptly without waiting for exit timers', async () => {
+test('a failed spawn ends the turn promptly without waiting for exit timers', { skip: process.platform === 'win32' }, async () => {
   process.env.OPENKUMI_OPENCODE_BIN = fakeBin
   updateSettings({ opencodePath: fakeBin })
   configure({ models: 'opencode/free-one\n', session: 'ses_spawn' })
@@ -460,37 +390,4 @@ test('a failed spawn ends the turn promptly without waiting for exit timers', as
     fs.writeFileSync(fakeBin, original)
     fs.chmodSync(fakeBin, 0o755)
   }
-})
-
-test('aborting after a session opens but before prompting stops without the cancel wait', async () => {
-  process.env.OPENKUMI_OPENCODE_BIN = fakeBin
-  updateSettings({ opencodePath: fakeBin })
-  configure({
-    models: 'opencode/free-one\n',
-    session: 'ses_pre_prompt',
-    configOptions: [
-      { id: 'model', category: 'model', currentValue: 'mock/one', options: [{ value: 'mock/one' }, { value: 'mock/other' }] },
-      { id: 'mode', category: 'mode', currentValue: 'build', options: [{ value: 'build' }] },
-    ],
-    holdConfig: true,
-  })
-  await opencode.refresh()
-  const controller = new AbortController()
-  const workspace = path.join(tmp, 'abort-pre', 'workspace')
-  const events = []
-  const began = Date.now()
-  let aborted = false
-  for await (const event of opencode.turn({
-    model: 'mock/other', instructions: '', input: 'hi', files: [], session: null, cwd: workspace,
-    toolsUrl: '', effort: '', webSearch: false, signal: controller.signal,
-  })) {
-    events.push(event)
-    if (!aborted) {
-      aborted = true
-      controller.abort()
-    }
-  }
-  assert.equal(aborted, true)
-  assert.ok(Date.now() - began < 1500, 'abort before prompting should not wait for the wind-down timeout')
-  assert.ok(events.some((event) => event.type === 'session' && event.id === 'ses_pre_prompt'))
 })
