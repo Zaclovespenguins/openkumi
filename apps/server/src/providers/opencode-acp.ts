@@ -285,7 +285,9 @@ export async function* turn(program: string, req: TurnRequest): AsyncGenerator<M
   let stopping = false
   let session = ''
   let selectedModel = ''
+  let prompting = false
   let finished = false
+  let hardStopped = false
   let failure: Error | undefined
   let winding: NodeJS.Timeout | undefined
   let killTimer: NodeJS.Timeout | undefined
@@ -335,19 +337,18 @@ export async function* turn(program: string, req: TurnRequest): AsyncGenerator<M
   }
 
   const killGroup = (signal: NodeJS.Signals) => {
-    if (exited) return
     if (process.platform === 'win32') {
-      end(child)
+      if (!exited) end(child)
       return
     }
-    if (child.pid) {
-      try {
-        process.kill(-child.pid, signal)
-        return
-      } catch {
-        // The group may not exist; try the process itself.
-      }
+    if (!child.pid) return
+    try {
+      process.kill(-child.pid, signal)
+      return
+    } catch {
+      // The group may not exist; try the process itself.
     }
+    if (exited) return
     try {
       child.kill(signal)
     } catch {
@@ -371,6 +372,7 @@ export async function* turn(program: string, req: TurnRequest): AsyncGenerator<M
   }
 
   const hardStop = () => {
+    hardStopped = true
     endInput()
     killGroup('SIGTERM')
     if (!killTimer) {
@@ -393,10 +395,11 @@ export async function* turn(program: string, req: TurnRequest): AsyncGenerator<M
   const stop = () => {
     if (stopping) return
     stopping = true
-    if (session && !finished) write({ method: 'session/cancel', params: { sessionId: session } })
+    const active = Boolean(session && prompting && !finished)
+    if (active) write({ method: 'session/cancel', params: { sessionId: session } })
     winding = setTimeout(() => {
       hardStop()
-    }, session && !finished ? WIND_DOWN : 0)
+    }, active ? WIND_DOWN : 0)
     winding.unref?.()
   }
 
@@ -408,6 +411,7 @@ export async function* turn(program: string, req: TurnRequest): AsyncGenerator<M
     child.on('error', (error: NodeJS.ErrnoException) => {
       if (!started) {
         started = true
+        ended = true
         reject(new Error(error.code === 'ENOENT' ? 'OpenCode is not installed on this computer.' : 'OpenCode could not be started.'))
         return
       }
@@ -598,6 +602,7 @@ export async function* turn(program: string, req: TurnRequest): AsyncGenerator<M
     if (req.signal.aborted) return
 
     clearTimeout(openingTimeout)
+    prompting = true
     const result = await ask('session/prompt', { sessionId: session, prompt: promptBlocks(req) })
     finished = true
     const stopReason = typeof result?.stopReason === 'string' ? result.stopReason : 'end_turn'
@@ -666,14 +671,16 @@ export async function* turn(program: string, req: TurnRequest): AsyncGenerator<M
     for (const waiting of unanswered) waiting.reject(new Error('OpenCode stopped.'))
     if (!ended && !exited) {
       endInput()
-      if (!(await waitExit(EXIT_WAIT))) {
-        killGroup('SIGTERM')
+      if (hardStopped || !(await waitExit(EXIT_WAIT))) {
+        if (!hardStopped) killGroup('SIGTERM')
         if (!(await waitExit(KILL_WAIT))) {
           killGroup('SIGKILL')
           await waitExit(KILL_WAIT)
         }
       }
     }
+    // Descendants can outlive the ACP leader in its POSIX process group.
+    if (process.platform !== 'win32') killGroup('SIGKILL')
     await run
   }
 

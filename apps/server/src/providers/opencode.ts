@@ -28,6 +28,10 @@ let info: ProviderInfo = { ...base, connected: false, detail: 'Checking…' }
 let models: ModelInfo[] = [{ id: 'default', name: 'Default' }]
 let modelsAt = 0
 let modelsFrom = ''
+/** Incremented for every discovery, so an older in-flight refresh cannot overwrite a newer one. */
+let generation = 0
+/** The latest discovery still in progress, which turns wait for before using the checked program. */
+let pendingRefresh: Promise<void> | null = null
 /** The program and version that passed discovery, or null when no usable program was verified. */
 let checked: { path: string; version: string } | null = null
 
@@ -183,20 +187,14 @@ function run(program: string, args: string[], env: NodeJS.ProcessEnv): Promise<R
   })
 }
 
-/** Asks the CLI for its models once, updating the cache only on success. */
+/** Asks the CLI for its models once, without changing the cache until the caller commits it. */
 async function loadModels(program: string, env: NodeJS.ProcessEnv): Promise<{ list: ModelInfo[] | null; code: number }> {
   const result = await run(program, ['models'], env)
   if (result.code !== 0) return { list: null, code: result.code }
-  models = listedModels(result.stdout)
-  modelsAt = Date.now()
-  modelsFrom = program
-  return { list: models, code: 0 }
+  return { list: listedModels(result.stdout), code: 0 }
 }
 
-async function refresh() {
-  checked = null
-  clearModels()
-  const program = bin()
+async function discover(mine: number, program: string | null) {
   if (!program) {
     const wanted = chosenPath()
     if (wanted) disconnected('Not found', `There is no program at ${wanted}. Correct the path, or clear it to have OpenCode looked up.`)
@@ -207,11 +205,14 @@ async function refresh() {
   try {
     env = await discoveryEnv()
   } catch {
+    if (mine !== generation) return
     disconnected('Not answering', 'OpenCode’s private discovery environment could not be prepared.', program)
     return
   }
+  if (mine !== generation) return
 
   const said = await run(program, ['--version'], env)
+  if (mine !== generation) return
   const parsed = said.code === 0 ? parseVersion(said.stdout) : null
   if (!parsed) {
     disconnected(
@@ -227,6 +228,7 @@ async function refresh() {
   }
 
   const authRun = await run(program, ['auth', 'list', '--format', 'json'], env)
+  if (mine !== generation) return
   const auth = authRun.code === 0 ? parseAuthList(authRun.stdout) : null
   if (!auth) {
     disconnected(
@@ -238,15 +240,42 @@ async function refresh() {
     return
   }
   const modelRun = await loadModels(program, env)
+  if (mine !== generation) return
   if (!modelRun.list) {
     disconnected('Not answering', `OpenCode could not list its models (exit code ${modelRun.code}).`, program, parsed.text)
     return
   }
+  models = modelRun.list
+  modelsAt = Date.now()
+  modelsFrom = program
   checked = { path: program, version: parsed.text }
   info = classifyStatus(program, parsed.text, auth, modelRun.list.length - 1)
 }
 
+function refresh(): Promise<void> {
+  const mine = ++generation
+  checked = null
+  clearModels()
+  const program = bin()
+  const task = discover(mine, program).finally(() => {
+    if (pendingRefresh === task) pendingRefresh = null
+  })
+  pendingRefresh = task
+  return task
+}
+
+/** Waits for discovery already under way, and on first use starts it if startup has not yet. */
+async function waitForDiscovery() {
+  while (pendingRefresh) await pendingRefresh
+  if (!checked && info.detail === 'Checking…') {
+    await refresh()
+    while (pendingRefresh) await pendingRefresh
+  }
+}
+
 async function listModels(): Promise<ModelInfo[]> {
+  await waitForDiscovery()
+  const mine = generation
   const program = bin()
   if (!program) return clearModels()
   if (modelsFrom !== program) clearModels()
@@ -255,9 +284,25 @@ async function listModels(): Promise<ModelInfo[]> {
   try {
     env = await discoveryEnv()
   } catch {
+    if (generation !== mine) {
+      await waitForDiscovery()
+      return models
+    }
     return clearModels()
   }
-  if (!(await loadModels(program, env)).list) clearModels()
+  if (generation !== mine) {
+    await waitForDiscovery()
+    return models
+  }
+  const loaded = await loadModels(program, env)
+  if (generation !== mine) {
+    await waitForDiscovery()
+    return models
+  }
+  if (!loaded.list) return clearModels()
+  models = loaded.list
+  modelsAt = Date.now()
+  modelsFrom = program
   return models
 }
 
@@ -272,6 +317,7 @@ function sessionMarker(workspace: string, id: string) {
 }
 
 async function* runTurn(req: TurnRequest) {
+  await waitForDiscovery()
   const program = bin()
   if (!program) {
     const wanted = chosenPath()

@@ -42,6 +42,7 @@ const path = require('node:path')
 const dir = path.dirname(process.argv[1])
 const cfg = JSON.parse(fs.readFileSync(path.join(dir, 'fake.json'), 'utf8'))
 const args = process.argv.slice(2)
+const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
 fs.appendFileSync(path.join(dir, 'calls.jsonl'), JSON.stringify({
   args,
   cwd: process.cwd(),
@@ -397,4 +398,99 @@ test('old or unparseable versions and failing commands fail closed without askin
   assert.equal(opencode.info().connected, false)
   assert.equal(opencode.info().detail, 'Not answering')
   assert.match(opencode.info().hint, /exit code 2/)
+})
+
+test('a turn waits for discovery already in progress', async () => {
+  process.env.OPENKUMI_OPENCODE_BIN = fakeBin
+  updateSettings({ opencodePath: fakeBin })
+  configure({ versionDelay: 300, models: 'opencode/free-one\n', session: 'ses_wait' })
+  const refreshing = opencode.refresh()
+  const workspace = path.join(tmp, 'waiting', 'workspace')
+  const events = []
+  for await (const event of opencode.turn({
+    model: 'default', instructions: '', input: 'hi', files: [], session: null, cwd: workspace,
+    toolsUrl: '', effort: '', webSearch: false, signal: new AbortController().signal,
+  })) events.push(event)
+  await refreshing
+  assert.deepEqual(events, [{ type: 'session', id: 'ses_wait' }])
+})
+
+test('a stale refresh result cannot overwrite a check for a changed path', async () => {
+  process.env.OPENKUMI_OPENCODE_BIN = fakeBin
+  updateSettings({ opencodePath: fakeBin })
+  configure({ versionDelay: 400, models: 'opencode/slow-model\n', session: 'ses_slow' })
+  const slow = opencode.refresh()
+  const deadline = Date.now() + 1000
+  while (calls().length === 0 && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 5))
+  assert.ok(calls().length > 0, 'the slow discovery should have started')
+  const other = path.join(fakeDir, 'opencode-other')
+  fs.copyFileSync(fakeBin, other)
+  fs.chmodSync(other, 0o755)
+  process.env.OPENKUMI_OPENCODE_BIN = other
+  configure({ models: 'opencode/fast-model\n', session: 'ses_fast' })
+  await opencode.refresh()
+  assert.equal(opencode.info().path, other)
+  await slow
+  assert.equal(opencode.info().path, other)
+  assert.deepEqual((await opencode.models()).map((model) => model.id), ['default', 'opencode/fast-model'])
+  process.env.OPENKUMI_OPENCODE_BIN = fakeBin
+})
+
+test('a failed spawn ends the turn promptly without waiting for exit timers', async () => {
+  process.env.OPENKUMI_OPENCODE_BIN = fakeBin
+  updateSettings({ opencodePath: fakeBin })
+  configure({ models: 'opencode/free-one\n', session: 'ses_spawn' })
+  await opencode.refresh()
+  const original = fs.readFileSync(fakeBin, 'utf8')
+  try {
+    fs.writeFileSync(fakeBin, '#!/definitely/missing/opencode-interpreter\n')
+    fs.chmodSync(fakeBin, 0o755)
+    const workspace = path.join(tmp, 'spawn-fail', 'workspace')
+    const began = Date.now()
+    await assert.rejects(async () => {
+      for await (const _ of opencode.turn({
+        model: 'default', instructions: '', input: 'hi', files: [], session: null, cwd: workspace,
+        toolsUrl: '', effort: '', webSearch: false, signal: new AbortController().signal,
+      })) {
+        // no events
+      }
+    }, /not installed on this computer/)
+    assert.ok(Date.now() - began < 1500, 'a failed spawn should not wait through cleanup timers')
+  } finally {
+    fs.writeFileSync(fakeBin, original)
+    fs.chmodSync(fakeBin, 0o755)
+  }
+})
+
+test('aborting after a session opens but before prompting stops without the cancel wait', async () => {
+  process.env.OPENKUMI_OPENCODE_BIN = fakeBin
+  updateSettings({ opencodePath: fakeBin })
+  configure({
+    models: 'opencode/free-one\n',
+    session: 'ses_pre_prompt',
+    configOptions: [
+      { id: 'model', category: 'model', currentValue: 'mock/one', options: [{ value: 'mock/one' }, { value: 'mock/other' }] },
+      { id: 'mode', category: 'mode', currentValue: 'build', options: [{ value: 'build' }] },
+    ],
+    holdConfig: true,
+  })
+  await opencode.refresh()
+  const controller = new AbortController()
+  const workspace = path.join(tmp, 'abort-pre', 'workspace')
+  const events = []
+  const began = Date.now()
+  let aborted = false
+  for await (const event of opencode.turn({
+    model: 'mock/other', instructions: '', input: 'hi', files: [], session: null, cwd: workspace,
+    toolsUrl: '', effort: '', webSearch: false, signal: controller.signal,
+  })) {
+    events.push(event)
+    if (!aborted) {
+      aborted = true
+      controller.abort()
+    }
+  }
+  assert.equal(aborted, true)
+  assert.ok(Date.now() - began < 1500, 'abort before prompting should not wait for the wind-down timeout')
+  assert.ok(events.some((event) => event.type === 'session' && event.id === 'ses_pre_prompt'))
 })
