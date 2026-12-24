@@ -77,10 +77,12 @@ of you. Install the program, sign in in a terminal, then open **Settings → Pro
     2. Run `opencode auth login` in a terminal there and sign in to the model providers you want.
     3. Open **Settings → Providers** and select **Check again** to refresh OpenCode’s status.
     </Steps>
-    OpenCode runs through its Agent Client Protocol server (`opencode acp`); its models come from
-    your OpenCode login (and any free models it offers). It reads pictures, but not PDFs.
-    This is a native engine, separate from **An API**: an API needs an address and key entered in
-    OpenKumi, while OpenCode uses the program and sign-ins you already have on this computer.
+    OpenKumi limits OpenCode to your bot’s tools and lets it search the web when you enable search.
+    OpenCode can read pictures, but not PDFs.
+
+    Bot conversations appear in your OpenCode session list. Each one-off background request also
+    creates a session and a small ownership marker in the bot's `private/opencode/` folder.
+    OpenKumi does not automatically remove these sessions or markers.
   </TabItem>
   <TabItem label="Local models">
     <Steps>

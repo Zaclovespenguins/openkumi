@@ -66,14 +66,35 @@ function safeName(value: unknown): string {
   return typeof value === 'string' && /^(?:fs\/(?:read|write)_text_file|terminal\/create|websearch|shell|bash|task|-?\d{1,8})$/.test(value) ? value : '<invalid>'
 }
 
-// Provider messages may include arbitrary request data. Only expose known categories.
-function rpcError(error: unknown): Error {
-  const message = (error as { message?: unknown } | null)?.message
+export class OpenCodeSessionMissing extends Error {}
+
+function providerMessage(text: string): string {
+  // Drop the rest at the first sign of a credential, header dump or stack trace.
+  return text.slice(0, 1024).replace(/[\p{Cc}\p{Cf}]/gu, ' ')
+    .split(/https?:\/\/\S+@|\b(?:bearer|basic|authorization|cookie|headers?|stack)\b|\bsk-|\bat (?:\S+ \(|file:|\/)|[{}]/i, 1)[0]
+    .split(/\b[\w-]*(?:api[_ -]?key|token|password|secret)\s*[:=]|\b(?:x-[\w-]+|[\w-]+-[\w-]+):|\b[\w-]+:\s*\S{16}/i, 1)[0]
+    .trim().slice(0, 500)
+}
+
+function rpcError(error: unknown, method: string): Error {
+  const { message, data, code } = (error ?? {}) as { message?: unknown; data?: { errorName?: unknown; status?: unknown }; code?: unknown }
   const text = typeof message === 'string' ? message : ''
+  const name = typeof data?.errorName === 'string' ? data.errorName : ''
+  const status = typeof data?.status === 'number' ? data.status : code
+  const quota = name === 'provider.free-limit' || status === 429
+  const auth = status === 401 || status === 403
+  if (quota || auth || /^provider\.[\w-]+$/.test(name)) {
+    const detail = providerMessage(text)
+    const hint = quota ? 'Check your usage limit, switch models or try again later.'
+      : auth ? `Check your provider access. ${SIGN_IN}` : 'OpenCode provider failed.'
+    return new Error(detail && !/^internal error\.?$/i.test(detail) ? `${detail} ${hint}` : hint)
+  }
   if (/auth(?:entication)? required|not authenticated|not signed in|unauthori[sz]ed|\b401\b/i.test(text)) {
     return new Error(`OpenCode requires authentication. ${SIGN_IN}`)
   }
-  if (/session not found/i.test(text)) return new Error('OpenCode could not find this conversation.')
+  if (method === 'session/resume' && /^(?:invalid params: )?session not found\.?$/i.test(text.trim())) {
+    return new OpenCodeSessionMissing('OpenCode could not find this conversation.')
+  }
   if (/rate limit|quota|\b429\b/i.test(text)) return new Error('The OpenCode provider reached its usage limit.')
   return new Error('OpenCode refused the request.')
 }
@@ -219,9 +240,6 @@ async function allowedTools(toolsUrl: string, signal: AbortSignal): Promise<Set<
 
 function promptBlocks(req: TurnRequest): Record<string, unknown>[] {
   const blocks: Record<string, unknown>[] = []
-  if (req.instructions) {
-    blocks.push({ type: 'text', text: req.instructions, annotations: { audience: ['assistant'] } })
-  }
   blocks.push({ type: 'text', text: req.input })
   for (const file of req.files) {
     if (file.type.startsWith('image/')) {
@@ -250,7 +268,7 @@ function searchQuery(update: any): string {
  * One turn through OpenCode's Agent Client Protocol server, started plain as
  * `opencode acp` in the bot's private directory and ended with the turn.
  */
-export async function* turn(program: string, req: TurnRequest): AsyncGenerator<ModelEvent> {
+export async function* turn(program: string, req: TurnRequest, sessionCwd?: string): AsyncGenerator<ModelEvent> {
   if (!program) throw new Error('OpenCode is not installed on this computer.')
   if (req.signal.aborted) return
 
@@ -262,7 +280,15 @@ export async function* turn(program: string, req: TurnRequest): AsyncGenerator<M
     throw error
   }
 
-  const { cwd, env } = await prepare(req)
+  const prepared = await prepare(req)
+  try {
+    yield* runPrepared(program, req, allowed, prepared, sessionCwd ?? prepared.cwd)
+  } finally {
+    prepared.cleanup()
+  }
+}
+
+async function* runPrepared(program: string, req: TurnRequest, allowed: Set<string>, { cwd, env }: Awaited<ReturnType<typeof prepare>>, sessionCwd: string): AsyncGenerator<ModelEvent> {
   if (req.signal.aborted) return
 
   const argv = [...launcher(program), 'acp']
@@ -292,7 +318,7 @@ export async function* turn(program: string, req: TurnRequest): AsyncGenerator<M
   let winding: NodeJS.Timeout | undefined
   let killTimer: NodeJS.Timeout | undefined
   let exitTimer: NodeJS.Timeout | undefined
-  const asked = new Map<number, { resolve: (value: any) => void; reject: (error: Error) => void }>()
+  const asked = new Map<number, { method: string; resolve: (value: any) => void; reject: (error: Error) => void }>()
   const queue: ModelEvent[] = []
   let nextId = 0
   let text = ''
@@ -319,7 +345,7 @@ export async function* turn(program: string, req: TurnRequest): AsyncGenerator<M
   const ask = (method: string, params: Record<string, unknown>) =>
     new Promise<any>((resolve, reject) => {
       const id = ++nextId
-      asked.set(id, { resolve, reject })
+      asked.set(id, { method, resolve, reject })
       if (!write({ id, method, params })) {
         asked.delete(id)
         reject(new Error('OpenCode is not running.'))
@@ -454,7 +480,15 @@ export async function* turn(program: string, req: TurnRequest): AsyncGenerator<M
     push({ type: 'item', item: { type: 'web_search_call', action: { query: searchQuery(update) } } })
   }
 
+  let accepted = false
+  const accept = () => {
+    if (accepted) return
+    accepted = true
+    push({ type: 'session', id: session })
+  }
+
   const handleUpdate = (params: any) => {
+    if (!prompting || finished || req.signal.aborted) return
     if (!params || typeof params !== 'object') return
     if (!session || params.sessionId !== session) return
     if (childMarked(params)) return
@@ -465,6 +499,7 @@ export async function* turn(program: string, req: TurnRequest): AsyncGenerator<M
     if (kind === 'agent_message_chunk') {
       const said = update.content?.type === 'text' && typeof update.content.text === 'string' ? update.content.text : ''
       if (!said) return
+      accept()
       text += said
       push({ type: 'text_delta', delta: said })
       return
@@ -472,11 +507,13 @@ export async function* turn(program: string, req: TurnRequest): AsyncGenerator<M
     if (kind === 'agent_thought_chunk') {
       const said = update.content?.type === 'text' && typeof update.content.text === 'string' ? update.content.text : ''
       if (!said) return
+      accept()
       thought += said
       push({ type: 'reasoning_delta', delta: said })
       return
     }
     if (kind !== 'tool_call' && kind !== 'tool_call_update') return
+    accept()
 
     flush()
     const callId =
@@ -519,7 +556,7 @@ export async function* turn(program: string, req: TurnRequest): AsyncGenerator<M
     if (error) {
       const code = error && typeof error === 'object' && typeof error.code === 'number' ? error.code : 'unknown'
       debug(`ACP error response code=${safeName(String(code))}`)
-      waiting.reject(rpcError(error))
+      waiting.reject(rpcError(error, waiting.method))
     } else waiting.resolve(result)
   }
 
@@ -556,13 +593,12 @@ export async function* turn(program: string, req: TurnRequest): AsyncGenerator<M
 
     const mcpServers = req.toolsUrl ? [{ type: 'http', name: SERVER, url: req.toolsUrl, headers: [] }] : []
     const opening = req.session
-      ? ask('session/resume', { sessionId: req.session, cwd, mcpServers })
-      : ask('session/new', { cwd, mcpServers })
+      ? ask('session/resume', { sessionId: req.session, cwd: sessionCwd, mcpServers })
+      : ask('session/new', { cwd: sessionCwd, mcpServers })
     const opened = await opening
     session = req.session ?? (typeof opened?.sessionId === 'string' ? opened.sessionId : '')
     if (!session) throw new Error('OpenCode did not return a session id.')
     let configs: Choice[] = Array.isArray(opened?.configOptions) ? opened.configOptions : []
-    push({ type: 'session', id: session })
     if (req.signal.aborted) return
 
     const setChoice = async (choice: Choice, value: string) => {
@@ -591,13 +627,12 @@ export async function* turn(program: string, req: TurnRequest): AsyncGenerator<M
     if (req.signal.aborted) return
 
     const modeChoice = findChoice(configs, 'mode', 'mode')
-    if (modeChoice) {
-      const offered = valuesOf(modeChoice)
-      if (offered.includes('build')) {
-        if (modeChoice.currentValue !== 'build') await setChoice(modeChoice, 'build')
-      } else if (modeChoice.currentValue && modeChoice.currentValue !== 'build') {
-        throw new Error(`OpenCode is in mode "${modeChoice.currentValue}", and does not offer "build".`)
-      }
+    if (modeChoice && modeChoice.currentValue !== 'build' && valuesOf(modeChoice).includes('build')) {
+      await setChoice(modeChoice, 'build')
+    }
+    const modes = configs.filter(choice => choice.id === 'mode' || choice.category === 'mode')
+    if (modes.length !== 1 || modes[0].currentValue !== 'build') {
+      throw new Error('OpenCode did not confirm the verified build mode. Update OpenCode and try again.')
     }
     if (req.signal.aborted) return
 
@@ -605,7 +640,7 @@ export async function* turn(program: string, req: TurnRequest): AsyncGenerator<M
     prompting = true
     const result = await ask('session/prompt', { sessionId: session, prompt: promptBlocks(req) })
     finished = true
-    const stopReason = typeof result?.stopReason === 'string' ? result.stopReason : 'end_turn'
+    const stopReason = typeof result?.stopReason === 'string' ? result.stopReason : 'unknown'
     if (req.signal.aborted) {
       beginGracefulExit()
       return
@@ -621,12 +656,14 @@ export async function* turn(program: string, req: TurnRequest): AsyncGenerator<M
     if (stopReason !== 'end_turn') {
       throw new Error(`OpenCode ended the turn with: ${stopReason}.`)
     }
+    const childResult = childMarked(result)
+    if (!childResult) accept()
     flush()
     const usage = result?.usage
-    if (usage && typeof usage === 'object' && !childMarked(result)) {
+    if (usage && typeof usage === 'object' && !childResult) {
       const cached = tokens(usage.cachedReadTokens)
-      const input = tokens(usage.inputTokens) + cached
-      const output = tokens(usage.outputTokens)
+      const input = tokens(usage.inputTokens) + cached + tokens(usage.cachedWriteTokens)
+      const output = tokens(usage.outputTokens) + tokens(usage.thoughtTokens)
       if (input || output) {
         const model = selectedModel && selectedModel !== req.model ? selectedModel : ''
         push({ type: 'usage', model, input, cached, output })

@@ -6,7 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { after, test } from 'node:test'
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kumi-openacp-test-'))
+const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kumi-openacp-test-')))
 const originalEnv = { ...process.env }
 process.env.OPENKUMI_HOME = path.join(root, 'kumi-home')
 process.env.XDG_DATA_HOME = path.join(root, 'shared-data')
@@ -274,7 +274,6 @@ test('turn starts a plain private session, configures it, streams updates and cl
     assert.deepEqual(prompt, {
       sessionId: 'ses_new',
       prompt: [
-        { type: 'text', text: 'SYS', annotations: { audience: ['assistant'] } },
         { type: 'text', text: 'Hi' },
         { type: 'image', data: pictureBytes.toString('base64'), mimeType: 'image/png' },
       ],
@@ -350,7 +349,6 @@ test('resume sends only the supplied prompt and ignores unavailable effort and d
   assert.deepEqual(fake.requests('session/prompt')[0].params, {
     sessionId: 'ses_existing',
     prompt: [
-      { type: 'text', text: 'SYS', annotations: { audience: ['assistant'] } },
       { type: 'text', text: 'again' },
     ],
   })
@@ -360,6 +358,65 @@ test('resume sends only the supplied prompt and ignores unavailable effort and d
     { type: 'item', item: { type: 'message', role: 'assistant', text: 'resumed' } },
     { type: 'usage', model: 'mock/default', input: 5, cached: 0, output: 2 },
   ])
+})
+
+test('only parent work accepts a prompt before a later error', async () => {
+  for (const update of [null, textUpdate('hello'), thoughtUpdate('thinking'), toolUpdate('tool_call', 'id', 'openkumi_echo')]) {
+    const fake = setup('work', {
+      preUpdates: [
+        notification('ses_parent', { sessionUpdate: 'session_info_update' }),
+        notification('other', textUpdate('other')),
+        notification('ses_parent', textUpdate('child'), { child: true }),
+        ...(update ? [notification('ses_parent', update)] : []),
+      ],
+      promptError: { code: -32603, message: 'internal error' },
+    })
+    const events = []
+    await assert.rejects(async () => {
+      for await (const event of turn(fake.program, request(fake.workspace, ''))) events.push(event)
+    }, /refused the request/)
+    if (!update) assert.deepEqual(events, [])
+    else {
+      assert.deepEqual(events[0], { type: 'session', id: 'ses_parent' })
+      assert.equal(events.filter(e => e.type === 'session').length, 1)
+    }
+  }
+})
+
+test('silent completion accepts once and counts independently reported usage', async () => {
+  for (const [usage, input, cached, output] of [
+    [{ inputTokens: 10, cachedReadTokens: 2, cachedWriteTokens: 3, outputTokens: 4, thoughtTokens: 5 }, 15, 2, 9],
+    [{ cachedWriteTokens: 3, inputTokens: -4 }, 3, 0, 0],
+    [{ thoughtTokens: 5, outputTokens: '4' }, 0, 0, 5],
+    [{}, 0, 0, 0],
+  ]) {
+    const fake = setup('usage', { promptResult: { stopReason: 'end_turn', usage } })
+    const events = await collect(turn(fake.program, request(fake.workspace, '')))
+    assert.deepEqual(events, [
+      { type: 'session', id: 'ses_parent' },
+      ...(input || output ? [{ type: 'usage', model: 'demo/sample', input, cached, output }] : []),
+    ])
+  }
+})
+
+test('structured provider errors keep bounded remedies without exposing diagnostics', async () => {
+  for (const [data, message, expected] of [
+    [{ errorName: 'provider.free-limit', status: 429 }, ' Free usage limit reached.\nSwitch models or add credits. Authorization: Bearer sensitive', /Free usage limit reached. Switch models or add credits/],
+    [{ errorName: 'provider.free-limit' }, undefined, /usage limit/],
+    [{ status: 429 }, 'quota api_key=sensitive', /usage limit/],
+    [{ status: 401 }, 'denied\n    at fn (sensitive)', /Sign in/],
+    [{ status: 403 }, 'no access sk-sensitive', /access/],
+    [{ errorName: 'provider.failed' }, 'try again ' + 'x'.repeat(900) + 'sensitive', /try again/],
+    [{ errorName: 5 }, 'sensitive', /^OpenCode refused the request\.$/],
+  ]) {
+    const fake = setup('provider', { promptError: { code: -32603, message, data: { ...data, headers: 'sensitive' } } })
+    await assert.rejects(collect(turn(fake.program, request(fake.workspace, ''))), error => {
+      assert.match(error.message, expected)
+      assert.doesNotMatch(error.message, /sensitive|\p{Cc}/u)
+      assert.ok(error.message.length < 650)
+      return true
+    })
+  }
 })
 
 test('turn reports missing resume sessions and never silently starts another', async () => {
@@ -656,7 +713,7 @@ test('aborting during model configuration stops before prompting', async () => {
     await new Promise((resolve) => setTimeout(resolve, 10))
   }
   controller.abort()
-  assert.deepEqual(await events, [{ type: 'session', id: 'ses_parent' }])
+  assert.deepEqual(await events, [])
   assert.equal(fake.requests('session/set_config_option').length, 1)
   assert.equal(fake.requests('session/prompt').length, 0)
   assert.equal(fake.alive(), false)

@@ -6,9 +6,10 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import type { ModelInfo, ProviderInfo } from '@openkumi/shared'
+import { BASE } from '../config.ts'
 import { settings } from '../settings.ts'
 import { findBinary, launcher } from './cli.ts'
-import { discoveryEnv } from './opencode-env.ts'
+import { discoveryEnv, ensurePrivateDir, generatedConfig, hasProviderKey } from './opencode-env.ts'
 import type { Provider, TurnRequest } from './types.ts'
 
 /** The oldest OpenCode release whose ACP, MCP and session features are tested with OpenKumi. */
@@ -32,7 +33,7 @@ let generation = 0
 /** The latest discovery still in progress, which turns wait for before using the checked program. */
 let pendingRefresh: Promise<void> | null = null
 /** The program and version that passed discovery, or null when no usable program was verified. */
-let checked: { path: string; version: string } | null = null
+let checked: { path: string; version: string; signature: string } | null = null
 
 export interface ParsedVersion {
   text: string
@@ -61,7 +62,7 @@ export function versionAtLeast(version: ParsedVersion, minimum: ParsedVersion): 
 export interface AuthProvider {
   id: string
   name: string
-  /** It has a stored login (or an unknown connection), not only an environment variable. */
+  /** It has a stored login, not only an environment variable. */
   stored: boolean
 }
 
@@ -92,14 +93,20 @@ export function parseAuthList(text: string): AuthSummary | null {
     const id = typeof raw.id === 'string' ? raw.id.trim() : ''
     if (!id || id.startsWith('mcp_')) continue
     const connections = Array.isArray(raw.connections) ? raw.connections : []
-    let stored = connections.length === 0
+    let stored = false
+    let environment = false
     for (const connection of connections) {
       const c = connection && typeof connection === 'object' ? (connection as Record<string, unknown>) : null
       if (c?.type === 'env') {
         // Only expose plausible variable names, and never anything from a connection except these.
-        if (typeof c.name === 'string' && /^[A-Za-z_][A-Za-z0-9_]*$/.test(c.name)) envKeys.add(c.name)
-      } else stored = true
+        if (typeof c.name === 'string' && hasProviderKey({ [c.name]: 'recognized' })) {
+          envKeys.add(c.name)
+          environment = true
+        }
+      } else if (c?.type === 'credential' && typeof c.id === 'string' && /^cred_[a-zA-Z0-9]+$/.test(c.id)
+        && (c.method === 'oauth' || c.method === 'key')) stored = true
     }
+    if (!stored && !environment) continue
     const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 100) : id
     const earlier = providers.get(id)
     if (earlier) earlier.stored ||= stored
@@ -129,24 +136,21 @@ export function listedModels(text: string): ModelInfo[] {
 }
 
 /** The status for an installed OpenCode that answered its version, auth and model commands. */
-export function classifyStatus(program: string, version: string, auth: AuthSummary, modelCount: number): ProviderInfo {
+export function classifyStatus(program: string, version: string, auth: AuthSummary, modelCount: number, env = process.env): ProviderInfo {
   const at = { ...base, path: program, version }
-  const names = auth.providers.map((provider) => provider.name)
-  if (modelCount > 0) {
-    if (names.length) {
-      if (auth.providers.some((provider) => provider.stored)) {
-        const env = auth.envKeys.length ? ` Environment key: ${auth.envKeys.join(', ')}.` : ''
-        return { ...at, connected: true, detail: `Signed in with ${names.join(', ')}`, hint: `${modelCount} models available.${env}` }
-      }
-      const detail = auth.envKeys.length ? `Using ${auth.envKeys.join(', ')} environment key` : 'Using environment API key'
-      return { ...at, connected: true, detail, hint: `${detail}.` }
-    }
-    return { ...at, connected: true, detail: 'Free models available', hint: 'Sign in with “opencode auth login” for more providers.' }
-  }
-  if (auth.providers.length) {
+  const keys = auth.envKeys.filter(key => hasProviderKey({ [key]: env[key] }))
+  const stored = auth.providers.some(provider => provider.stored)
+  if (!stored && !keys.length) return { ...at, connected: false, detail: 'Installed, not signed in', hint: SIGN_IN }
+  if (!modelCount) {
     return { ...at, connected: false, detail: 'No models available', hint: 'OpenCode reported no models. Check “opencode auth login” and your provider settings.' }
   }
-  return { ...at, connected: false, detail: 'Installed, not signed in', hint: SIGN_IN }
+  if (!stored) {
+    const detail = `Using ${keys.join(', ')} environment key`
+    return { ...at, connected: true, detail, hint: `${detail}.` }
+  }
+  const names = auth.providers.filter(provider => provider.stored || keys.length).map(provider => provider.name)
+  const extra = keys.length ? ` Environment key: ${keys.join(', ')}.` : ''
+  return { ...at, connected: true, detail: `Signed in with ${names.join(', ')}`, hint: `${modelCount} models available.${extra}` }
 }
 
 function disconnected(detail: string, hint: string, path?: string, version?: string) {
@@ -193,6 +197,38 @@ async function loadModels(program: string, env: NodeJS.ProcessEnv): Promise<{ li
   return { list: listedModels(result.stdout), code: 0 }
 }
 
+const POLICY_ERROR = 'OpenCode could not confirm safe build permissions. Update OpenCode and refresh providers.'
+
+// Compare the effective suffix after the last catch-all, including the two
+// browser restrictions appended by OpenCode 2.6.6 on some installations.
+export function verifiedBuild(text: string, webSearch: boolean): boolean {
+  let agents
+  try { agents = JSON.parse(text) } catch { return false }
+  if (!Array.isArray(agents)) return false
+  const build = agents.filter(agent => agent?.id === 'build')
+  if (build.length !== 1 || build[0].mode !== 'primary') return false
+  const rules = build[0].permissions
+  if (!Array.isArray(rules)) return false
+  const tuples = []
+  for (const rule of rules) {
+    if (!rule || Object.keys(rule).length !== 3 || typeof rule.action !== 'string' || typeof rule.resource !== 'string'
+      || !['allow', 'ask', 'deny'].includes(rule.effect)) return false
+    tuples.push([rule.action, rule.resource, rule.effect])
+  }
+  const last = tuples.findLastIndex(([action, resource]) => action === '*' && resource === '*')
+  if (last < 0) return false
+  const suffix = JSON.stringify(tuples.slice(last))
+  const expected = [['*', '*', 'deny'], ['openkumi_*', '*', 'ask']]
+  if (webSearch) expected.push(['websearch', '*', 'ask'])
+  return suffix === JSON.stringify(expected)
+    || suffix === JSON.stringify([...expected, ['browser', '*', 'deny'], ['skill', 'browser', 'deny']])
+}
+
+function signature(program: string) {
+  const stat = fs.statSync(program, { throwIfNoEntry: false })
+  return stat ? JSON.stringify([stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs, generatedConfig(false).permissions, generatedConfig(true).permissions]) : ''
+}
+
 async function discover(mine: number, program: string | null) {
   if (!program) {
     const wanted = chosenPath()
@@ -210,6 +246,7 @@ async function discover(mine: number, program: string | null) {
   }
   if (mine !== generation) return
 
+  const before = signature(program)
   const said = await run(program, ['--version'], env)
   if (mine !== generation) return
   const parsed = said.code === 0 ? parseVersion(said.stdout) : null
@@ -226,6 +263,7 @@ async function discover(mine: number, program: string | null) {
     return
   }
 
+  // Initialize fresh OpenCode data profiles before inspecting effective agents.
   const authRun = await run(program, ['auth', 'list', '--format', 'json'], env)
   if (mine !== generation) return
   const auth = authRun.code === 0 ? parseAuthList(authRun.stdout) : null
@@ -238,6 +276,15 @@ async function discover(mine: number, program: string | null) {
     )
     return
   }
+  for (const webSearch of [false, true]) {
+    const profile = webSearch ? await discoveryEnv(true).catch(() => null) : env
+    const result = profile && await run(program, ['debug', 'agents'], profile)
+    if (mine !== generation) return
+    if (!result || result.code !== 0 || !verifiedBuild(result.stdout, webSearch)) {
+      disconnected('Incompatible permissions', POLICY_ERROR, program, parsed.text)
+      return
+    }
+  }
   const modelRun = await loadModels(program, env)
   if (mine !== generation) return
   if (!modelRun.list) {
@@ -247,8 +294,12 @@ async function discover(mine: number, program: string | null) {
   models = modelRun.list
   modelsAt = Date.now()
   modelsFrom = program
-  checked = { path: program, version: parsed.text }
-  info = classifyStatus(program, parsed.text, auth, modelRun.list.length - 1)
+  if (!before || before !== signature(program)) {
+    disconnected('Program changed', 'Refresh providers to check the new OpenCode program.', program)
+    return
+  }
+  info = classifyStatus(program, parsed.text, auth, modelRun.list.length - 1, env)
+  if (info.connected) checked = { path: program, version: parsed.text, signature: before }
 }
 
 function refresh(): Promise<void> {
@@ -307,12 +358,33 @@ async function listModels(): Promise<ModelInfo[]> {
 
 // OpenCode keeps sessions alongside the user's login. Only resume an ID we
 // received from session/new in this bot's private directory. The marker has
-// no conversation content; hashing the path and ID also makes a copied marker
+// no conversation content; hashing the bot and session IDs also makes a copied marker
 // unusable in another bot and keeps arbitrary IDs out of filesystem paths.
-function sessionMarker(workspace: string, id: string) {
+function sessionOwner({ cwd: workspace, botId, session }: TurnRequest) {
   const root = path.resolve(workspace, '..', 'private', 'opencode')
-  const key = crypto.createHash('sha256').update(JSON.stringify([root, id])).digest('hex')
-  return path.join(root, `.session-${key}`)
+  // A bot's address (botId) can itself be renamed by moveFolder. Keep a
+  // private identity that moves with the bot, even when its old address is reused.
+  ensurePrivateDir(path.dirname(root))
+  ensurePrivateDir(root)
+  const ownerFile = path.join(root, '.owner')
+  const existing = fs.lstatSync(ownerFile, { throwIfNoEntry: false })
+  if (!existing) {
+    if (session !== null || !botId) throw new Error('This OpenCode conversation is unavailable for this bot.')
+    fs.writeFileSync(ownerFile, JSON.stringify([botId, crypto.randomUUID()]), { flag: 'wx', mode: 0o600 })
+  } else if (!existing.isFile()) throw new Error('This OpenCode conversation is unavailable for this bot.')
+  const owner = fs.readFileSync(ownerFile, 'utf8')
+  // ACP binds sessions to an absolute directory. Keep only an empty working
+  // directory outside the movable person tree; config and markers move with it.
+  const parent = path.resolve(BASE, 'private', 'opencode-sessions')
+  const cwd = path.join(parent, crypto.createHash('sha256').update(owner).digest('hex'))
+  ensurePrivateDir(path.dirname(parent))
+  ensurePrivateDir(parent)
+  ensurePrivateDir(cwd)
+  function sessionMarker(id: string) {
+    const key = crypto.createHash('sha256').update(JSON.stringify([owner, id])).digest('hex')
+    return path.join(root, `.session-${key}`)
+  }
+  return { cwd, sessionMarker }
 }
 
 async function* runTurn(req: TurnRequest) {
@@ -322,21 +394,41 @@ async function* runTurn(req: TurnRequest) {
     const wanted = chosenPath()
     throw new Error(wanted ? `There is no OpenCode program at ${wanted}.` : 'OpenCode is not installed.')
   }
+  if (checked?.path === program && checked.signature !== signature(program)) {
+    await refresh()
+    await waitForDiscovery()
+  }
   if (checked?.path !== program) {
     clearModels()
     if (info.path === program && info.detail === 'Version too old') {
       throw new Error(`OpenCode v${MIN_VERSION} or later is required; found v${info.version ?? 'unknown'}.`)
     }
+    if (info.path === program && info.hint) throw new Error(info.hint)
     throw new Error(`OpenCode at ${program} has not been checked. Refresh providers before using it.`)
   }
-  if (req.session !== null && (!req.session || !fs.lstatSync(sessionMarker(req.cwd, req.session), { throwIfNoEntry: false })?.isFile())) {
+  const existing = req.session === null ? undefined : sessionOwner(req)
+  if (existing && (!req.session || !fs.lstatSync(existing.sessionMarker(req.session), { throwIfNoEntry: false })?.isFile())) {
     throw new Error('This OpenCode conversation is unavailable for this bot.')
   }
+  // A stored login can disappear between discovery and a previously enabled turn.
+  const approved = checked
+  const env = await discoveryEnv()
+  const result = await run(program, ['auth', 'list', '--format', 'json'], env)
+  const auth = result.code === 0 ? parseAuthList(result.stdout) : null
+  if (checked !== approved || bin() !== program || approved.signature !== signature(program)) {
+    throw new Error('OpenCode changed during verification. Refresh providers and try again.')
+  }
+  if (!auth || !classifyStatus(program, approved.version, auth, 1, env).connected) {
+    checked = null
+    disconnected(auth ? 'Installed, not signed in' : 'Not answering', SIGN_IN, program, approved.version)
+    throw new Error(SIGN_IN)
+  }
+  const { cwd, sessionMarker } = existing ?? sessionOwner(req)
   // Attachment handling in ACP imports the provider registry through the workspace.
   const { turn } = await import('./opencode-acp.ts')
-  for await (const event of turn(program, req)) {
+  for await (const event of turn(program, req, cwd)) {
     if (event.type === 'session' && req.session === null) {
-      fs.writeFileSync(sessionMarker(req.cwd, event.id), '', { flag: 'wx', mode: 0o600 })
+      fs.writeFileSync(sessionMarker(event.id), '', { flag: 'wx', mode: 0o600 })
     }
     yield event
   }

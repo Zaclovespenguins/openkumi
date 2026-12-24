@@ -36,7 +36,7 @@ const removePower = (id) => fs.rmSync(path.join(powers, id), { recursive: true, 
 function copyOpencode(dir) {
   const program = opencodeBin(dir)
   const log = path.join(dir, 'requests.jsonl')
-  fs.writeFileSync(path.join(dir, 'fake-opencode.json'), JSON.stringify({ log }))
+  fs.writeFileSync(path.join(dir, 'fake-opencode.json'), JSON.stringify({ log, conversationsOnly: true }))
   return { dir, program, log }
 }
 const fakeOpencode = copyOpencode(fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-opencode-bin-')))
@@ -2883,16 +2883,84 @@ test('engines: a thread can move to another engine, and the tool address only wo
   assert.deepEqual((await settle(id, 5000)).at(-1), { type: 'notice', level: 'info', text: 'Stopped.' })
 })
 
+function conversationRequests(entries, botDir) {
+  const cwd = fs.realpathSync(botDir)
+  const pids = new Set(entries.filter(r => r.event === 'started' && r.cwd === cwd).map(r => r.pid))
+  for (const r of entries) {
+    if (r.method === 'session/new' && !r.params.mcpServers.length) pids.delete(r.pid)
+  }
+  return entries.filter(r => r.event === 'request' && pids.has(r.pid))
+}
+
+test('OpenCode: only accepted prompts advance stored sessions and cursors', async (t) => {
+  await api('POST', '/api/providers/check')
+  const db = new DatabaseSync(path.join(dataOf(home), 'openkumi.db'))
+  const configure = (acp) => fs.writeFileSync(path.join(fakeOpencode.dir, 'fake-opencode.json'), JSON.stringify({ log: fakeOpencode.log, conversationsOnly: true, acp }))
+  t.after(() => {
+    configure({})
+    db.close()
+  })
+  const promptError = { code: -32603, data: { errorName: 'provider.free-limit', status: 429 }, message: 'Free usage limit reached. Upgrade or switch models.' }
+  for (const resumed of [false, true]) {
+    for (const [kind, scenario] of Object.entries({
+      unavailable: { configOptions: [] },
+      quota: { promptError },
+      cancelled: { reply: null, promptResult: { stopReason: 'cancelled' } },
+    })) {
+      const runner = await api('POST', '/api/bots', { name: `Cursor ${kind} ${resumed}`, provider: 'opencode', model: 'demo/other' })
+      const id = await fresh(runner.id)
+      const dir = path.join(dataOf(home), 'bots', runner.id, 'private', 'opencode')
+      const requests = () => {
+        if (!fs.existsSync(dir)) return []
+        const entries = fs.readFileSync(fakeOpencode.log, 'utf8').trim().split('\n').map(line => JSON.parse(line))
+        return conversationRequests(entries, dir)
+      }
+      const markers = () => fs.existsSync(dir) ? fs.readdirSync(dir).filter(name => name.startsWith('.session-')) : []
+      const session = () => JSON.parse(db.prepare('SELECT session FROM threads WHERE id = ?').get(id).session)
+      configure({})
+      if (resumed) assert.equal(lastText(await say(id, 'seed')), 'pong')
+      const before = session()
+      assert.equal(before?.id ?? null, resumed ? 'ses_fake' : null)
+      const original = markers()
+      assert.equal(original.length, Number(resumed))
+      configure(scenario)
+      const at = requests().length
+      const items = await say(id, 'missed-note')
+      if (kind === 'quota') assert.match(lastNotice(items), /Free usage limit reached. Upgrade or switch models/)
+      if (kind === 'unavailable') assert.match(lastNotice(items), /not offered/)
+      assert.equal(requests().slice(at).filter(r => r.method === 'initialize').length, 1, `${kind} resumed=${resumed}`)
+      assert.deepEqual(session(), before)
+      assert.deepEqual(markers(), original)
+      configure({})
+      assert.equal(lastText(await say(id, 'followup')), 'pong')
+      assert.equal(requests().at(-1).params.prompt.at(-1).text.split('missed-note').length, 2)
+      assert.ok(session().upTo > (before?.upTo ?? 0))
+      assert.equal(markers().length, 1)
+
+      if (kind !== 'quota') continue
+      const prior = session()
+      configure({ preUpdates: [{ sessionId: prior.id, update: { sessionUpdate: 'tool_call', toolCallId: 'work', name: 'openkumi_echo' } }], promptError })
+      const start = requests().length
+      await say(id, 'accepted-note')
+      assert.equal(requests().slice(start).filter(r => r.method === 'session/prompt').length, 1)
+      assert.ok(session().upTo > prior.upTo)
+      configure({})
+      await say(id, 'after-work')
+      assert.equal(requests().at(-1).params.prompt.at(-1).text, 'after-work')
+      configure({ missingSession: true, sessionId: 'ses_replacement' })
+      await say(id, 'lost-session')
+      assert.equal(session().id, 'ses_replacement')
+    }
+  }
+})
+
 test('OpenCode: a bot keeps its session, resumes without the transcript, and applies a chosen model and effort', async () => {
+  await api('POST', '/api/providers/check')
   const runner = await api('POST', '/api/bots', { name: 'On OpenCode', provider: 'opencode' })
   const id = await fresh(runner.id)
   const log = () => fs.readFileSync(fakeOpencode.log, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line))
   const botDir = path.join(dataOf(home), 'bots', runner.id, 'private', 'opencode')
-  const requestsFrom = (at) => {
-    const entries = log()
-    const pids = new Set(entries.filter((entry) => entry.event === 'started' && entry.cwd === botDir).map((entry) => entry.pid))
-    return entries.slice(at).filter((entry) => entry.event === 'request' && pids.has(entry.pid))
-  }
+  const requestsFrom = (at) => conversationRequests(log().slice(at), botDir)
   const textsOf = (entry) => entry.params.prompt.filter((block) => block.type === 'text').map((block) => block.text)
 
   const first = 'first note: the passphrase is cedar'
@@ -2912,9 +2980,7 @@ test('OpenCode: a bot keeps its session, resumes without the transcript, and app
   assert.equal(resumed.find((r) => r.method === 'session/resume').params.sessionId, 'ses_fake')
   assert.equal(resumed.at(-1).params.sessionId, 'ses_fake')
   const resumedText = textsOf(resumed.at(-1))
-  assert.equal(resumedText.length, 2)
-  assert.ok(resumedText[0].length > 0)
-  assert.equal(resumedText[1], second)
+  assert.deepEqual(resumedText, [second])
   assert.ok(!JSON.stringify(resumed.at(-1).params).includes(first), 'the earlier user message is not sent again')
   assert.ok(!JSON.stringify(resumed.at(-1).params).includes('pong'), 'the earlier answer is not sent again')
 

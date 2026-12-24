@@ -43,7 +43,7 @@ if (process.platform !== 'win32') fs.symlinkSync(process.execPath, path.join(emp
 
 function configure({ session, ...cfg } = {}) {
   fs.writeFileSync(path.join(fakeDir, 'fake-opencode.json'), JSON.stringify({
-    auth: [], models: '', log: fakeLog, ...cfg, acp: { sessionId: session, reply: null, usage: null },
+    models: 'opencode/free-one', log: fakeLog, ...cfg, acp: { sessionId: session, reply: null, usage: null },
   }))
   fs.writeFileSync(fakeLog, '')
 }
@@ -66,9 +66,9 @@ test('versions are parsed and compared as semver with prereleases below their re
 test('auth list keeps model providers, drops MCP logins, and exposes only environment variable names', () => {
   const parsed = parseAuthList(
     JSON.stringify([
-      { id: 'openai', name: 'OpenAI', connections: [{ type: 'oauth', access: 'sk-super-secret' }] },
-      { id: 'opencode', name: 'OpenCode', connections: [{ type: 'api', key: 'sk-another-secret' }] },
-      { id: 'mcp_context7', name: 'context7', connections: [{ type: 'oauth' }] },
+      { id: 'openai', name: 'OpenAI', connections: [{ type: 'credential', id: 'cred_fake', method: 'oauth', label: 'OAuth', access: 'sk-super-secret' }] },
+      { id: 'opencode', name: 'OpenCode', connections: [{ type: 'credential', id: 'cred_fake', method: 'key', label: 'API key', key: 'sk-another-secret' }] },
+      { id: 'mcp_context7', name: 'context7', connections: [{ type: 'credential', id: 'cred_fake', method: 'oauth', label: 'OAuth' }] },
       { id: 'anthropic', name: 'Anthropic', connections: [{ type: 'env', name: 'ANTHROPIC_API_KEY', value: 'sk-env-secret' }] },
       { id: 'strange', name: 'Strange', connections: [{ type: 'env', name: 'NOT A VARIABLE; rm -rf' }] },
     ]),
@@ -78,7 +78,6 @@ test('auth list keeps model providers, drops MCP logins, and exposes only enviro
       { id: 'openai', name: 'OpenAI', stored: true },
       { id: 'opencode', name: 'OpenCode', stored: true },
       { id: 'anthropic', name: 'Anthropic', stored: false },
-      { id: 'strange', name: 'Strange', stored: false },
     ],
     envKeys: ['ANTHROPIC_API_KEY'],
   })
@@ -108,7 +107,7 @@ test('mixed credentials distinguish stored logins from environment keys', () => 
   const stored = classifyStatus('/bin/opencode', '2.6.6', {
     providers: [{ id: 'openai', name: 'OpenAI', stored: true }, { id: 'anthropic', name: 'Anthropic', stored: false }],
     envKeys: ['ANTHROPIC_API_KEY'],
-  }, 4)
+  }, 4, { ANTHROPIC_API_KEY: 'dummy' })
   assert.equal(stored.connected, true)
   assert.equal(stored.detail, 'Signed in with OpenAI, Anthropic')
   assert.equal(stored.hint, '4 models available. Environment key: ANTHROPIC_API_KEY.')
@@ -150,9 +149,9 @@ test('refresh uses standalone isolated commands and signed-in status excludes MC
   process.env.OPENKUMI_TEST_SECRET = 'sk-refresh-secret'
   configure({
     auth: [
-      { id: 'openai', name: 'OpenAI', connections: [{ type: 'oauth', access: 'sk-auth-secret' }] },
-      { id: 'opencode', name: 'OpenCode', connections: [{ type: 'api', key: 'sk-api-secret' }] },
-      { id: 'mcp_context7', name: 'context7', connections: [{ type: 'oauth', token: 'sk-mcp-secret' }] },
+      { id: 'openai', name: 'OpenAI', connections: [{ type: 'credential', id: 'cred_fake', method: 'oauth', label: 'OAuth', access: 'sk-auth-secret' }] },
+      { id: 'opencode', name: 'OpenCode', connections: [{ type: 'credential', id: 'cred_fake', method: 'key', label: 'API key', key: 'sk-api-secret' }] },
+      { id: 'mcp_context7', name: 'context7', connections: [{ type: 'credential', id: 'cred_fake', method: 'oauth', label: 'OAuth', token: 'sk-mcp-secret' }] },
     ],
     models: 'openai/gpt-6-luna-fast\nopencode/free-one\nopencode/free-two\nnoise\nopenai/gpt-6-luna-fast\n',
   })
@@ -171,6 +170,8 @@ test('refresh uses standalone isolated commands and signed-in status excludes MC
   assert.deepEqual(ran.map((c) => c.args), [
     ['--standalone', '--version'],
     ['--standalone', 'auth', 'list', '--format', 'json'],
+    ['--standalone', 'debug', 'agents'],
+    ['--standalone', 'debug', 'agents'],
     ['--standalone', 'models'],
   ])
   const projectRoot = path.resolve(import.meta.dirname, '..', '..', '..')
@@ -215,15 +216,22 @@ test('an environment API key connects without claiming a stored login and never 
   assert.ok(!JSON.stringify(info).includes('sk-env-value-must-not-leak'))
 })
 
-test('free models connect as signed out, and no auth with no models is reported clearly', async () => {
+test('free models require credentials, and no auth with no models is reported clearly', async () => {
   process.env.OPENKUMI_OPENCODE_BIN = fakeBin
-  configure({ auth: [], models: 'opencode/free-one\nopencode/free-two\n' })
+  configure({ auth: [], models: Array.from({ length: 10 }, (_, i) => `opencode/free-${i}`).join('\n') })
   await opencode.refresh()
   const free = opencode.info()
-  assert.equal(free.connected, true)
-  assert.equal(free.detail, 'Free models available')
+  assert.equal(free.connected, false)
+  assert.equal(free.detail, 'Installed, not signed in')
+  const { providerInfos } = await import('../src/providers/index.ts')
+  assert.equal(providerInfos().find(p => p.id === 'opencode').enabled, false)
+  const { createBot } = await import('../src/bots.ts')
+  const bot = await createBot({ name: 'Free models only', look: { creature: 'cat' } })
+  assert.notEqual(bot.provider, 'opencode')
+  await assert.rejects(opencode.turn({}).next(), /auth login/)
+  assert.ok(!calls().some(c => c.event === 'started'))
   assert.match(free.hint, /opencode auth login/)
-  assert.ok(!/signed in/i.test(free.detail))
+
 
   configure({ auth: [], models: '' })
   await opencode.refresh()
@@ -232,7 +240,7 @@ test('free models connect as signed out, and no auth with no models is reported 
   assert.equal(none.detail, 'Installed, not signed in')
   assert.match(none.hint, /opencode auth login/)
 
-  configure({ auth: [{ id: 'openai', name: 'OpenAI', connections: [{ type: 'oauth' }] }], models: '' })
+  configure({ auth: [{ id: 'openai', name: 'OpenAI', connections: [{ type: 'credential', id: 'cred_fake', method: 'oauth', label: 'OAuth' }] }], models: '' })
   await opencode.refresh()
   assert.equal(opencode.info().detail, 'No models available')
 })
@@ -275,28 +283,54 @@ test('a shared OpenCode login cannot resume another bot’s conversation', async
   process.env.OPENKUMI_OPENCODE_BIN = fakeBin
   configure({ models: 'opencode/free-one\n', session: 'ses_first' })
   await opencode.refresh()
-  const run = async (bot, session = null) => {
+  const run = async (bot, session = null, botId = bot) => {
     const cwd = path.join(tmp, bot, 'workspace')
-    const req = { cwd, session, toolsUrl: '', instructions: '', input: 'hi', files: [], signal: new AbortController().signal }
+    const req = { botId, cwd, session, toolsUrl: '', instructions: '', input: 'hi', files: [], signal: new AbortController().signal }
     const events = []
     for await (const event of opencode.turn(req)) events.push(event)
     return events[0].id
   }
+  const protocolCwd = () => calls().findLast(c => ['session/new', 'session/resume'].includes(c.method)).params.cwd
   const first = await run('first')
+  const stable = protocolCwd()
+  assert.equal(path.dirname(stable), path.join(testData, 'private', 'opencode-sessions'))
+  assert.deepEqual(fs.readdirSync(stable), [])
   assert.equal(await run('first', first), first)
   configure({ session: 'ses_second' })
   const second = await run('second')
+  assert.notEqual(protocolCwd(), stable)
   assert.equal(await run('second', second), second)
+  const privatePath = bot => path.join(tmp, bot, 'private', 'opencode')
+  const marker = fs.readdirSync(privatePath('first')).find(name => name.startsWith('.session-'))
+  fs.copyFileSync(path.join(privatePath('first'), marker), path.join(privatePath('second'), marker))
   const before = calls()
   await assert.rejects(run('second', first), /unavailable for this bot/)
   await assert.rejects(run('first', second), /unavailable for this bot/)
   await assert.rejects(run('first', '../../personal'), /unavailable for this bot/)
   assert.deepEqual(calls(), before)
+  fs.renameSync(path.join(tmp, 'first'), path.join(tmp, 'renamed'))
+  assert.equal(await run('renamed', first), first)
+  assert.equal(protocolCwd(), stable)
+  fs.mkdirSync(path.join(tmp, 'person'))
+  fs.renameSync(path.join(tmp, 'renamed'), path.join(tmp, 'person', 'renamed'))
+  assert.equal(await run('person/renamed', first, 'renamed'), first)
+  assert.equal(protocolCwd(), stable)
+})
+
+test('askOnce without a bot uses private storage for background requests', async () => {
+  process.env.OPENKUMI_OPENCODE_BIN = fakeBin
+  configure({ uniqueSessions: true })
+  await opencode.refresh()
+  const { askOnce } = await import('../src/providers/index.ts')
+  const { HOME } = await import('../src/config.ts')
+  for (let i = 0; i < 2; i++) await askOnce(opencode, { model: 'default', instructions: '', text: 'hi', signal: new AbortController().signal })
+  assert.equal(calls().filter(c => c.method === 'session/prompt').length, 2)
+  assert.equal(fs.readdirSync(path.join(HOME, 'asks', 'private', 'opencode')).filter(name => name.startsWith('.session-')).length, 2)
 })
 
 test('discovery rejects unsupported versions and failed auth or model commands', async () => {
   process.env.OPENKUMI_OPENCODE_BIN = fakeBin
-  configure({ version: 'opencode v2.6.5\n', auth: [{ id: 'openai', name: 'OpenAI', connections: [{ type: 'oauth' }] }] })
+  configure({ version: 'opencode v2.6.5\n', auth: [{ id: 'openai', name: 'OpenAI', connections: [{ type: 'credential', id: 'cred_fake', method: 'oauth', label: 'OAuth' }] }] })
   await opencode.refresh()
   const old = opencode.info()
   assert.equal(old.connected, false)
@@ -336,7 +370,7 @@ test('a turn waits for discovery already in progress', async () => {
   const workspace = path.join(tmp, 'waiting', 'workspace')
   const events = []
   for await (const event of opencode.turn({
-    model: 'default', instructions: '', input: 'hi', files: [], session: null, cwd: workspace,
+    botId: 'test', model: 'default', instructions: '', input: 'hi', files: [], session: null, cwd: workspace,
     toolsUrl: '', effort: '', webSearch: false, signal: new AbortController().signal,
   })) events.push(event)
   await refreshing
@@ -379,15 +413,67 @@ test('a failed spawn ends the turn promptly without waiting for exit timers', { 
     const began = Date.now()
     await assert.rejects(async () => {
       for await (const _ of opencode.turn({
-        model: 'default', instructions: '', input: 'hi', files: [], session: null, cwd: workspace,
+        botId: 'test', model: 'default', instructions: '', input: 'hi', files: [], session: null, cwd: workspace,
         toolsUrl: '', effort: '', webSearch: false, signal: new AbortController().signal,
       })) {
         // no events
       }
-    }, /not installed on this computer/)
+    }, /could not report its version/)
     assert.ok(Date.now() - began < 1500, 'a failed spawn should not wait through cleanup timers')
   } finally {
     fs.writeFileSync(fakeBin, original)
     fs.chmodSync(fakeBin, 0o755)
+  }
+})
+
+test('malformed credentials, MCP logins and unrecognized or blank keys cannot enable free models', () => {
+  const credentials = [null, {}, { type: 'oauth' }, { type: 'credential', method: 'key' },
+    { type: 'credential', id: 'cred_test', method: 'unknown' }, { type: 'env', name: 'HTTPS_PROXY' },
+    { type: 'env', name: 'OPENAI_API_KEY' }]
+  const auth = parseAuthList(JSON.stringify([
+    { id: 'empty' }, { id: 'openai', connections: credentials },
+    { id: 'mcp_private', connections: [{ type: 'credential', id: 'cred_test', method: 'oauth' }] },
+  ]))
+  for (const env of [{}, { HTTPS_PROXY: 'proxy', OPENAI_API_KEY: '  ' }]) {
+    assert.equal(classifyStatus(fakeBin, '2.6.6', auth, 10, env).connected, false)
+  }
+})
+
+test('logout after discovery blocks a turn even with free models', async () => {
+  process.env.OPENKUMI_OPENCODE_BIN = fakeBin
+  configure()
+  await opencode.refresh()
+  assert.equal(opencode.info().connected, true)
+  configure({ auth: [] })
+  await assert.rejects(opencode.turn({ session: null }).next(), /auth login/)
+  assert.equal(opencode.info().connected, false)
+  assert.ok(!calls().some(c => c.event === 'started'))
+})
+
+test('both build policies must be readable and deny every other action', async () => {
+  process.env.OPENKUMI_OPENCODE_BIN = fakeBin
+  for (const scenario of [
+    { debugExit: 1 }, { debugText: 'not JSON' }, { agents: [] }, { searchAgents: [] },
+    { agents: [{ id: 'build', mode: 'primary', permissions: {} }] },
+    { extraRules: [{ action: '*', resource: '*', effect: 'allow' }] },
+    { extraRules: [{ action: 'bash', resource: '*', effect: 'ask' }] },
+  ]) {
+    configure(scenario)
+    await opencode.refresh()
+    assert.equal(opencode.info().detail, 'Incompatible permissions')
+    await assert.rejects(opencode.turn({ session: null }).next(), /safe build permissions/)
+    assert.ok(!calls().some(c => c.event === 'started'))
+  }
+})
+
+test('missing or unconfirmed build mode prevents a prompt', async () => {
+  process.env.OPENKUMI_OPENCODE_BIN = fakeBin
+  configure()
+  await opencode.refresh()
+  for (const configOptions of [[], [{ id: 'mode', currentValue: 'plan', options: [{ value: 'build' }] }]]) {
+    fs.writeFileSync(path.join(fakeDir, 'fake-opencode.json'), JSON.stringify({ log: fakeLog, acp: { configOptions, ignoreMode: true } }))
+    const req = { botId: 'mode', cwd: path.join(tmp, 'mode', 'workspace'), session: null, toolsUrl: '', instructions: '', input: 'hi', files: [], signal: new AbortController().signal }
+    await assert.rejects(opencode.turn(req).next(), /verified build mode/)
+    assert.ok(!calls().some(c => c.method === 'session/prompt'))
   }
 })

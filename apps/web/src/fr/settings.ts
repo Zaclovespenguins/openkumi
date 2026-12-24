@@ -313,6 +313,7 @@ export const fr: Translations = {
   'It lists no models.': 'Il n’indique aucun modèle.',
   'Models of {name}': 'Modèles de {name}',
   'default': 'par défaut',
+  "Runs on providers enabled in OpenCode, including OpenCode Go and Zen. Some free models may retain your data for training. OpenKumi strongly advises against using these models for bots. See <a>OpenCode's privacy information</a> for details on which models train on your data.": 'Utilise les fournisseurs activés dans OpenCode, dont OpenCode Go et Zen. Certains modèles gratuits peuvent conserver vos données pour leur entraînement. OpenKumi déconseille vivement d’utiliser ces modèles pour les bots. Consultez les <a>informations d’OpenCode sur la confidentialité</a> pour savoir quels modèles sont entraînés avec vos données.',
   'What it reports itself. Choose one for a bot from the box where you write to it.': 'Ce qu’il indique lui-même. Choisissez-en un pour un bot depuis la zone où vous lui écrivez.',
   'Bots on it': 'Bots qui l’utilisent',
   'No bot runs on it.': 'Aucun bot ne l’utilise.',

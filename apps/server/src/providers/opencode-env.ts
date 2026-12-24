@@ -5,10 +5,10 @@ import path from 'node:path'
 import { HOME } from '../config.ts'
 import type { TurnRequest } from './types.ts'
 
-/** Variables passed through to OpenCode; everything else (endpoints, proxies, OPENCODE_*, Node/LD hooks and unknown secrets) is dropped. */
+/** Variables passed through to OpenCode; everything else (endpoints, OPENCODE_*, Node/LD hooks and unknown secrets) is dropped. */
 const POSIX_ENV = new Set(['PATH', 'LANG', 'LANGUAGE', 'LC_ALL', 'LC_CTYPE', 'LC_MESSAGES', 'TZ'])
 
-/** Explicit known model-provider API key variables. No wildcard, endpoint, proxy or tool-provider keys are inherited. */
+/** Explicit known model-provider API key variables. No wildcard, endpoint or tool-provider keys are inherited. */
 const PROVIDER_API_KEYS = new Set([
   'AI_GATEWAY_API_KEY',
   'ALIBABA_API_KEY',
@@ -60,14 +60,21 @@ const WINDOWS_ENV = new Set([
 const CONFIG_FILE = 'opencode.json'
 const CONFIG_DIR = 'opencode'
 
-function cleanEnv(): NodeJS.ProcessEnv {
+// Forward only the HTTPS proxy, bypass list and trusted certificate paths.
+const NETWORK_ENV = new Set(['HTTPS_PROXY', 'NO_PROXY', 'NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE'])
+
+export function hasProviderKey(env: NodeJS.ProcessEnv): boolean {
+  return Object.entries(env).some(([key, value]) => PROVIDER_API_KEYS.has(process.platform === 'win32' ? key.toUpperCase() : key) && !!value?.trim())
+}
+
+function filteredOpenCodeEnv(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {}
   const windows = process.platform === 'win32'
   for (const [key, value] of Object.entries(process.env)) {
     if (value === undefined) continue
     const allowed = windows ? WINDOWS_ENV.has(key.toLowerCase()) : POSIX_ENV.has(key)
     const providerKey = windows ? key.toUpperCase() : key
-    if (allowed || PROVIDER_API_KEYS.has(providerKey)) env[key] = value
+    if (allowed || NETWORK_ENV.has(providerKey) || PROVIDER_API_KEYS.has(providerKey)) env[key] = value
   }
   return env
 }
@@ -84,7 +91,7 @@ function sharedDataHome(): string {
 }
 
 /** Makes one directory for this OpenCode instance owner-only, refusing to follow an existing symlink. */
-function ensurePrivateDir(dir: string): void {
+export function ensurePrivateDir(dir: string): void {
   let stat: fs.Stats | undefined
   try {
     stat = fs.lstatSync(dir)
@@ -130,7 +137,7 @@ function writeAtomic(file: string, contents: string): void {
   }
 }
 
-function generatedConfig(webSearch: boolean) {
+export function generatedConfig(webSearch: boolean, hasInstructions = false) {
   return {
     $schema: 'https://opencode.ai/config.json',
     update: 'disable',
@@ -139,7 +146,9 @@ function generatedConfig(webSearch: boolean) {
     skills: [],
     plugins: [],
     mcp: {},
-    agents: {},
+    // OpenCode persists changes to `instructions` as conversation parts. The build system
+    // prompt is rebuilt each turn, and file substitution keeps embedded {env:…}/{file:…} literal.
+    agents: hasInstructions ? { build: { system: '{file:../instructions.md}' } } : {},
     commands: {},
     formatter: false,
     lsp: false,
@@ -159,7 +168,7 @@ function configHome(root: string, webSearch: boolean): string {
 function launchEnv(root: string, activeConfigHome: string): NodeJS.ProcessEnv {
   const tmp = path.join(root, 'tmp')
   return {
-    ...cleanEnv(),
+    ...filteredOpenCodeEnv(),
     HOME: path.join(root, 'home'),
     XDG_CONFIG_HOME: activeConfigHome,
     XDG_DATA_HOME: sharedDataHome(),
@@ -177,37 +186,47 @@ function launchEnv(root: string, activeConfigHome: string): NodeJS.ProcessEnv {
   }
 }
 
-function prepareRoot(root: string, webSearch: boolean): NodeJS.ProcessEnv {
+function prepareRoot(root: string): void {
   ensurePrivateDir(path.dirname(root))
   ensurePrivateDir(root)
   ensurePrivateDir(path.join(root, 'home'))
   ensurePrivateDir(path.join(root, 'config'))
-  const activeConfigHome = configHome(root, webSearch)
-  ensurePrivateDir(activeConfigHome)
-  const configDir = path.join(activeConfigHome, CONFIG_DIR)
-  ensurePrivateDir(configDir)
   ensurePrivateDir(path.join(root, 'state'))
   ensurePrivateDir(path.join(root, 'cache'))
   ensurePrivateDir(path.join(root, 'tmp'))
-  writeAtomic(path.join(configDir, CONFIG_FILE), JSON.stringify(generatedConfig(webSearch), null, 2) + '\n')
-  return launchEnv(root, activeConfigHome)
 }
 
-/**
- * Prepares a bot's stable, private OpenCode environment for one turn and returns its cwd and env.
- * The caller should run `opencode acp` in `cwd` with exactly `env` (do not merge `process.env`).
- */
-export async function prepare(req: TurnRequest): Promise<{ cwd: string; env: NodeJS.ProcessEnv }> {
+function configure(root: string, home: string, webSearch: boolean, hasInstructions = false): NodeJS.ProcessEnv {
+  const configDir = path.join(home, CONFIG_DIR)
+  ensurePrivateDir(configDir)
+  writeAtomic(path.join(configDir, CONFIG_FILE), JSON.stringify(generatedConfig(webSearch, hasInstructions), null, 2) + '\n')
+  return launchEnv(root, home)
+}
+
+/** Keep cwd and session storage stable, but isolate instructions even across simultaneous asks. */
+export async function prepare(req: TurnRequest) {
   const cwd = path.resolve(req.cwd, '..', 'private', 'opencode')
-  const env = prepareRoot(cwd, req.webSearch)
-  return { cwd, env }
+  prepareRoot(cwd)
+  const home = fs.mkdtempSync(path.join(cwd, 'config', 'turn-'))
+  const cleanup = () => fs.rmSync(home, { recursive: true, force: true })
+  try {
+    const file = req.instructions ? path.join(home, 'instructions.md') : undefined
+    if (file) fs.writeFileSync(file, req.instructions, { flag: 'wx', mode: 0o600 })
+    return { cwd, env: configure(cwd, home, req.webSearch, !!file), cleanup }
+  } catch (error) {
+    cleanup()
+    throw error
+  }
 }
 
 /**
  * Environment for standalone OpenCode discovery, authentication and model commands.
  * Uses a stable private directory and the same shared OpenCode data root as `prepare`.
  */
-export async function discoveryEnv(): Promise<NodeJS.ProcessEnv> {
+export async function discoveryEnv(webSearch = false): Promise<NodeJS.ProcessEnv> {
   const root = path.join(HOME, 'private', 'opencode-discovery')
-  return prepareRoot(root, false)
+  prepareRoot(root)
+  const home = configHome(root, webSearch)
+  ensurePrivateDir(home)
+  return configure(root, home, webSearch)
 }

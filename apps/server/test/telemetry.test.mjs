@@ -128,7 +128,20 @@ test('nothing is sent until the owner agrees, and then only what is listed', () 
     }
     // Neither the bot's name, nor what was said to it, nor where the data is kept.
     const all = JSON.stringify(received)
-    for (const secret of ['Zanzibar', 'zanzibar', 'xylophone', 'quartz', home, os.homedir(), os.userInfo().username]) assert.ok(!all.includes(secret), `“${secret}” was sent`)
+    for (const secret of ['Zanzibar', 'zanzibar', 'xylophone', 'quartz', home, os.homedir()]) assert.ok(!all.includes(secret), `“${secret}” was sent`)
+    // A test account can itself be named “server” or “user”. Exclude only the
+    // known protocol literals in their expected fields from the username check.
+    const payload = received.map(({ event, properties: { $lib, by, from, ...rest }, ...entry }) => ({
+      ...entry,
+      event: event === 'server started' ? undefined : event,
+      properties: {
+        ...rest,
+        $lib: $lib === 'openkumi-server' ? undefined : $lib,
+        by: event === 'bot created' && ['server', 'user'].includes(by) ? undefined : by,
+        from: event === 'message sent' && from === 'user' ? undefined : from,
+      },
+    }))
+    assert.ok(!JSON.stringify(payload).includes(os.userInfo().username), 'the account name was sent')
 
     const run = received.find((e) => e.event === 'run finished').properties
     assert.equal(run.outcome, 'done')

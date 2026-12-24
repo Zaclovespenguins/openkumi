@@ -140,7 +140,11 @@ function Detail({ provider }: { provider: ProviderInfo }) {
               {models.map((model, i) => <li key={model.id} title={model.description} className={model.older ? 'older' : ''}>{model.name}{i === 0 && model.name !== 'Default' && <span className="pill">{t('default')}</span>}</li>)}
             </ul>
           )}
-          <p className="faint">{t('What it reports itself. Choose one for a bot from the box where you write to it.')}</p>
+          <p className="faint">{provider.id === 'opencode'
+            ? richText("Runs on providers enabled in OpenCode, including OpenCode Go and Zen. Some free models may retain your data for training. OpenKumi strongly advises against using these models for bots. See <a>OpenCode's privacy information</a> for details on which models train on your data.", {
+                a: (label) => <a href="https://opencode.ai/console/go#privacy" target="_blank" rel="noreferrer">{label}</a>,
+              })
+            : t('What it reports itself. Choose one for a bot from the box where you write to it.')}</p>
         </div>
       )}
 

@@ -2,7 +2,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import type { Bot, CallsInfo, ModelInfo, ProviderInfo } from '@openkumi/shared'
-import { HOME, emit } from '../config.ts'
+import { HOME, emit, workspaceDir } from '../config.ts'
 import { SUMMARISE } from '../history.ts'
 import { CHOOSE_LOOK } from '../look.ts'
 import { PICK_HEADLINE } from '../artifact-headline.ts'
@@ -183,6 +183,7 @@ export const makesPictures = (id: string) => providers.find((p) => p.id === id)?
 export async function askOnce(
   provider: Provider,
   ask: {
+    botId?: string
     model: string
     instructions: string
     text: string
@@ -196,12 +197,12 @@ export async function askOnce(
   },
 ): Promise<string> {
   const model = ask.model || (await provider.models())[0]?.id || 'default'
-  const cwd = path.join(HOME, 'asks', 'workspace')
+  const cwd = provider.id === 'opencode' && ask.botId ? workspaceDir(ask.botId) : path.join(HOME, 'asks', 'workspace')
   fs.mkdirSync(cwd, { recursive: true })
   const webSearch = ask.webSearch === true
   const events = provider.stream
     ? provider.stream({ model, instructions: ask.instructions, items: [{ type: 'message', role: 'user', source: 'user', text: ask.text }], tools: [], effort: '', webSearch, sessionId: `ask:${crypto.randomUUID()}`, signal: ask.signal })
-    : provider.turn!({ model, instructions: ask.instructions, input: ask.text, files: [], session: null, cwd, toolsUrl: '', effort: '', webSearch, signal: ask.signal })
+    : provider.turn!({ botId: ask.botId ?? `ask:${crypto.randomUUID()}`, model, instructions: ask.instructions, input: ask.text, files: [], session: null, cwd, toolsUrl: '', effort: '', webSearch, signal: ask.signal })
   let said = ''
   let streamed = ''
   for await (const ev of events) {

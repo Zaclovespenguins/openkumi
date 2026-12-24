@@ -97,7 +97,7 @@ test('prepare creates a private per-bot layout and strict default-deny config', 
   assert.equal(cwd, expectedRoot)
   assert.deepEqual(fs.readdirSync(cwd).sort(), ['cache', 'config', 'home', 'state', 'tmp'])
   assert.equal(env.HOME, path.join(cwd, 'home'))
-  assert.equal(env.XDG_CONFIG_HOME, path.join(cwd, 'config', 'websearch-off'))
+  assert.equal(path.dirname(env.XDG_CONFIG_HOME), path.join(cwd, 'config'))
   assert.equal(env.XDG_STATE_HOME, path.join(cwd, 'state'))
   assert.equal(env.XDG_CACHE_HOME, path.join(cwd, 'cache'))
   assert.equal(env.TMPDIR, path.join(cwd, 'tmp'))
@@ -141,14 +141,13 @@ test('prepare creates a private per-bot layout and strict default-deny config', 
   assert.equal(fs.existsSync(path.join(sharedData, 'opencode')), false)
 })
 
-test('websearch config variants are isolated and replacement leaves a symlink target untouched', async () => {
+test('websearch config variants are isolated and a new turn leaves a symlink target untouched', async () => {
   const workspace = path.join(root, 'bots', 'two', 'workspace')
   const botRoot = path.resolve(workspace, '..', 'private', 'opencode')
   const [enabled, disabled] = await Promise.all([prepare(request(workspace, true)), prepare(request(workspace, false))])
 
-  assert.equal(enabled.env.XDG_CONFIG_HOME, path.join(botRoot, 'config', 'websearch-on'))
-  assert.equal(disabled.env.XDG_CONFIG_HOME, path.join(botRoot, 'config', 'websearch-off'))
-  assert.deepEqual(fs.readdirSync(path.join(botRoot, 'config')).sort(), ['websearch-off', 'websearch-on'])
+  assert.notEqual(enabled.env.XDG_CONFIG_HOME, disabled.env.XDG_CONFIG_HOME)
+  assert.equal(fs.readdirSync(path.join(botRoot, 'config')).length, 2)
   assert.deepEqual(readConfig(enabled.env).permissions, [
     { action: '*', resource: '*', effect: 'deny' },
     { action: 'openkumi_*', resource: '*', effect: 'ask' },
@@ -168,15 +167,14 @@ test('websearch config variants are isolated and replacement leaves a symlink ta
     fs.symlinkSync(outside, configPath)
 
     const replaced = await prepare(request(workspace, true))
-    assert.equal(fs.lstatSync(configPath).isFile(), true)
-    assert.equal(fs.lstatSync(configPath).isSymbolicLink(), false)
+    assert.equal(fs.lstatSync(configPath).isSymbolicLink(), true)
     assert.equal(fs.readFileSync(outside, 'utf8'), 'do not overwrite\n')
     assert.deepEqual(readConfig(replaced.env).permissions, [
       { action: '*', resource: '*', effect: 'deny' },
       { action: 'openkumi_*', resource: '*', effect: 'ask' },
       { action: 'websearch', resource: '*', effect: 'ask' },
     ])
-    assert.equal(mode(configPath), 0o600)
+    assert.equal(mode(path.join(replaced.env.XDG_CONFIG_HOME, 'opencode', 'opencode.json')), 0o600)
     assert.deepEqual(fs.readdirSync(path.dirname(configPath)), ['opencode.json'])
   } else {
     await prepare(request(workspace, true))
@@ -202,8 +200,14 @@ test('prepare refuses a symlinked private root instead of changing data outside 
   assert.deepEqual(fs.readdirSync(outside), [])
 })
 
-test('prepare and discovery inherit only allowlisted provider API keys and redirect all private path variables', async () => {
-  const knownKeys = Object.fromEntries(providerKeys.map((key) => [key, `test-${key}`]))
+test('prepare and discovery inherit only allowlisted provider API keys and network settings and redirect all private path variables', async () => {
+  const knownKeys = {
+    ...Object.fromEntries(providerKeys.map((key) => [key, `test-${key}`])),
+    HTTPS_PROXY: 'https://dummy:proxy-secret@example.invalid:8443',
+    NO_PROXY: 'localhost,127.0.0.1,.internal',
+    NODE_EXTRA_CA_CERTS: '/extra certs/ca.pem',
+    SSL_CERT_FILE: '/trusted/ca.pem',
+  }
   const blocked = [
     'OPENCODE_CONFIG',
     'OPENCODE_CONFIG_CONTENT',
@@ -218,9 +222,7 @@ test('prepare and discovery inherit only allowlisted provider API keys and redir
     'OPENAI_BASE_URL',
     'ANTHROPIC_BASE_URL',
     'HTTP_PROXY',
-    'HTTPS_PROXY',
     'ALL_PROXY',
-    'NO_PROXY',
     'NODE_OPTIONS',
     'LD_PRELOAD',
     'BASH_ENV',
@@ -248,7 +250,7 @@ test('prepare and discovery inherit only allowlisted provider API keys and redir
     assert.equal(env.LC_ALL, 'C.UTF-8')
     assert.equal(env.TZ, 'UTC')
     assert.equal(env.HOME, path.join(botRoot, 'home'))
-    assert.equal(env.XDG_CONFIG_HOME, path.join(botRoot, 'config', 'websearch-off'))
+    assert.equal(path.dirname(env.XDG_CONFIG_HOME), path.join(botRoot, 'config'))
     assert.equal(env.XDG_STATE_HOME, path.join(botRoot, 'state'))
     assert.equal(env.XDG_CACHE_HOME, path.join(botRoot, 'cache'))
     assert.equal(env.TMPDIR, path.join(botRoot, 'tmp'))
@@ -311,4 +313,33 @@ test('only an absolute XDG_DATA_HOME is shared; otherwise the user data-home def
     assert.equal(env.XDG_DATA_HOME, path.join(fakeHome, '.local', 'share'))
   })
   assert.equal(fs.existsSync(fakeHome), false)
+})
+
+test('configuration failure after writing instructions removes only the failed turn', async (t) => {
+  const req = { ...request(path.join(root, 'bots', 'failure', 'workspace')), instructions: 'private' }
+  const active = await prepare(req)
+  const parent = path.dirname(active.env.XDG_CONFIG_HOME)
+  t.mock.method(fs, 'renameSync', () => { throw new Error('config write failed') })
+  await assert.rejects(prepare(req), /config write failed/)
+  assert.deepEqual(fs.readdirSync(parent), [path.basename(active.env.XDG_CONFIG_HOME)])
+  assert.equal(fs.readFileSync(path.join(active.env.XDG_CONFIG_HOME, 'instructions.md'), 'utf8'), req.instructions)
+  active.cleanup()
+  assert.deepEqual(fs.readdirSync(parent), [])
+})
+
+test('build system references a private file without interpolating literal placeholders or changing permissions', async () => {
+  const instructions = 'keep {env:OPENAI_API_KEY} and {file:../dummy.txt} literal'
+  for (const webSearch of [false, true]) {
+    const req = request(path.join(root, 'bots', 'literal', 'workspace'), webSearch)
+    const active = await prepare({ ...req, instructions })
+    try {
+      const config = readConfig(active.env)
+      assert.deepEqual(config.instructions, [])
+      assert.deepEqual(config.agents, { build: { system: '{file:../instructions.md}' } })
+      assert.deepEqual(config.permissions, readConfig(await discoveryEnv(webSearch)).permissions)
+      assert.equal(fs.readFileSync(path.join(active.env.XDG_CONFIG_HOME, 'instructions.md'), 'utf8'), instructions)
+    } finally {
+      active.cleanup()
+    }
+  }
 })
